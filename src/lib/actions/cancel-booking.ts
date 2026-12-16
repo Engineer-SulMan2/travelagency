@@ -12,176 +12,162 @@ const ADMIN_ROLES = [Role.SUPER_ADMIN, Role.AGENCY_ADMIN];
 
 export type CancelState = { error?: string; success?: boolean };
 
-export async function cancelBooking(type: ProductType, id: string): Promise<CancelState> {
+// Omit `options` for a full refund (the old behaviour, still used by bulk
+// cancel and by sub-agents). Only agency admins may pass a partial refund.
+export type RefundOptions = {
+  mode: "PERCENT" | "FIXED";
+  value: number; // percent (0-100) or fixed PKR amount
+  reason?: string;
+};
+
+const LABELS: Record<ProductType, string> = {
+  FLIGHT: "flight",
+  HOTEL: "hotel",
+  PACKAGE: "package",
+  VISA: "visa",
+};
+
+export async function cancelBooking(
+  type: ProductType,
+  id: string,
+  options?: RefundOptions
+): Promise<CancelState> {
   const session = await auth();
   if (!session) return { error: "Not authenticated" };
 
   const currentUser = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!currentUser) return { error: "Not authenticated" };
 
- const isAdmin = (ADMIN_ROLES as Role[]).includes(currentUser.role);
+  const isAdmin = (ADMIN_ROLES as Role[]).includes(currentUser.role);
+  if (options && !isAdmin) return { error: "Only an admin can issue a partial refund" };
 
-  function authorize(record: { userId: string; agencyId: string | null } | null) {
-    if (!record) return false;
-    if (record.userId === currentUser!.id) return true;
-    if (isAdmin && record.agencyId === currentUser!.agencyId) return true;
-    return false;
-  }
-
-  // Refunds the net cost back to the booking owner's wallet, and claws back
-  // any commission already paid out on it, then marks the booking cancelled
-  // — all in one transaction so the wallet ledger and booking status never
-  // disagree.
+  // Load the booking in a uniform shape, whatever its type.
+  let record: {
+    userId: string;
+    agencyId: string | null;
+    bookingRef: string;
+    status: string;
+    netCost: number;
+  } | null = null;
 
   if (type === "FLIGHT") {
-    const booking = await prisma.booking.findUnique({ where: { id }, include: { passengers: true } });
-    if (!authorize(booking)) return { error: "Booking not found" };
-    if (!booking || booking.status === "CANCELLED") return { error: "Already cancelled" };
-
-    const netCost = Number(booking.netFare) * booking.passengers.length;
-    const commission = await prisma.commissionEntry.findUnique({ where: { bookingId: booking.id } });
-
-    await prisma.$transaction(async (tx) => {
-      await tx.booking.update({ where: { id }, data: { status: "CANCELLED" } });
-      await recordWalletTransaction(tx, {
-        userId: booking.userId,
-        type: "CREDIT",
-        reason: "REFUND",
-        amount: netCost,
-        referenceType: "FLIGHT",
-        referenceId: booking.id,
-        description: `Refund — flight booking ${booking.bookingRef} cancelled`,
-      });
-      if (commission && Number(commission.commissionAmount) > 0) {
-        await recordWalletTransaction(tx, {
-          userId: booking.userId,
-          type: "DEBIT",
-          reason: "ADJUSTMENT",
-          amount: Number(commission.commissionAmount),
-          referenceType: "FLIGHT",
-          referenceId: booking.id,
-          description: `Commission clawback — flight booking ${booking.bookingRef} cancelled`,
-        });
-      }
-      await logActivity(tx, {
-        actorId: currentUser.id,
-        agencyId: currentUser.agencyId,
-        action: "BOOKING_CANCELLED",
-        description: `${currentUser.name} cancelled flight booking ${booking.bookingRef}`,
-      });
-    });
+    const b = await prisma.booking.findUnique({ where: { id }, include: { passengers: true } });
+    if (b) record = { ...b, netCost: Number(b.netFare) * b.passengers.length };
   } else if (type === "HOTEL") {
-    const booking = await prisma.hotelBooking.findUnique({ where: { id } });
-    if (!authorize(booking)) return { error: "Booking not found" };
-    if (!booking || booking.status === "CANCELLED") return { error: "Already cancelled" };
-
-    const netCost = Number(booking.netFare) * booking.nights * booking.rooms;
-    const commission = await prisma.commissionEntry.findUnique({ where: { hotelBookingId: booking.id } });
-
-    await prisma.$transaction(async (tx) => {
-      await tx.hotelBooking.update({ where: { id }, data: { status: "CANCELLED" } });
-      await recordWalletTransaction(tx, {
-        userId: booking.userId,
-        type: "CREDIT",
-        reason: "REFUND",
-        amount: netCost,
-        referenceType: "HOTEL",
-        referenceId: booking.id,
-        description: `Refund — hotel booking ${booking.bookingRef} cancelled`,
-      });
-      if (commission && Number(commission.commissionAmount) > 0) {
-        await recordWalletTransaction(tx, {
-          userId: booking.userId,
-          type: "DEBIT",
-          reason: "ADJUSTMENT",
-          amount: Number(commission.commissionAmount),
-          referenceType: "HOTEL",
-          referenceId: booking.id,
-          description: `Commission clawback — hotel booking ${booking.bookingRef} cancelled`,
-        });
-      }
-      await logActivity(tx, {
-        actorId: currentUser.id,
-        agencyId: currentUser.agencyId,
-        action: "BOOKING_CANCELLED",
-        description: `${currentUser.name} cancelled hotel booking ${booking.bookingRef}`,
-      });
-    });
+    const b = await prisma.hotelBooking.findUnique({ where: { id } });
+    if (b) record = { ...b, netCost: Number(b.netFare) * b.nights * b.rooms };
   } else if (type === "PACKAGE") {
-    const booking = await prisma.packageBooking.findUnique({ where: { id } });
-    if (!authorize(booking)) return { error: "Booking not found" };
-    if (!booking || booking.status === "CANCELLED") return { error: "Already cancelled" };
-
-    const netCost = Number(booking.netFare) * booking.travelers;
-    const commission = await prisma.commissionEntry.findUnique({ where: { packageBookingId: booking.id } });
-
-    await prisma.$transaction(async (tx) => {
-      await tx.packageBooking.update({ where: { id }, data: { status: "CANCELLED" } });
-      await recordWalletTransaction(tx, {
-        userId: booking.userId,
-        type: "CREDIT",
-        reason: "REFUND",
-        amount: netCost,
-        referenceType: "PACKAGE",
-        referenceId: booking.id,
-        description: `Refund — package booking ${booking.bookingRef} cancelled`,
-      });
-      if (commission && Number(commission.commissionAmount) > 0) {
-        await recordWalletTransaction(tx, {
-          userId: booking.userId,
-          type: "DEBIT",
-          reason: "ADJUSTMENT",
-          amount: Number(commission.commissionAmount),
-          referenceType: "PACKAGE",
-          referenceId: booking.id,
-          description: `Commission clawback — package booking ${booking.bookingRef} cancelled`,
-        });
-      }
-      await logActivity(tx, {
-        actorId: currentUser.id,
-        agencyId: currentUser.agencyId,
-        action: "BOOKING_CANCELLED",
-        description: `${currentUser.name} cancelled package booking ${booking.bookingRef}`,
-      });
-    });
+    const b = await prisma.packageBooking.findUnique({ where: { id } });
+    if (b) record = { ...b, netCost: Number(b.netFare) * b.travelers };
   } else {
-    const booking = await prisma.visaBooking.findUnique({ where: { id } });
-    if (!authorize(booking)) return { error: "Booking not found" };
-    if (!booking || booking.status === "CANCELLED") return { error: "Already cancelled" };
+    const b = await prisma.visaBooking.findUnique({ where: { id } });
+    if (b) record = { ...b, netCost: Number(b.netFare) * b.applicants };
+  }
 
-    const netCost = Number(booking.netFare) * booking.applicants;
-    const commission = await prisma.commissionEntry.findUnique({ where: { visaBookingId: booking.id } });
+  const allowed =
+    record &&
+    (record.userId === currentUser.id ||
+      (isAdmin && record.agencyId === currentUser.agencyId));
+  if (!record || !allowed) return { error: "Booking not found" };
+  if (record.status === "CANCELLED") return { error: "Already cancelled" };
 
-    await prisma.$transaction(async (tx) => {
-      await tx.visaBooking.update({ where: { id }, data: { status: "CANCELLED" } });
+  const { netCost } = record;
+
+  // Work out how much goes back to the wallet.
+  let refundAmount = netCost;
+  if (options) {
+    if (!Number.isFinite(options.value) || options.value < 0) {
+      return { error: "Enter a valid refund value" };
+    }
+    if (options.mode === "PERCENT") {
+      if (options.value > 100) return { error: "Percent cannot be more than 100" };
+      refundAmount = (netCost * options.value) / 100;
+    } else {
+      if (options.value > netCost) {
+        return { error: `Refund cannot be more than the net cost (${netCost})` };
+      }
+      refundAmount = options.value;
+    }
+  }
+  refundAmount = Math.round(refundAmount * 100) / 100;
+  const retained = Math.round((netCost - refundAmount) * 100) / 100;
+
+  const commissionWhere =
+    type === "FLIGHT"
+      ? { bookingId: id }
+      : type === "HOTEL"
+        ? { hotelBookingId: id }
+        : type === "PACKAGE"
+          ? { packageBookingId: id }
+          : { visaBookingId: id };
+  const commission = await prisma.commissionEntry.findUnique({ where: commissionWhere });
+  const commissionFull = commission ? Number(commission.commissionAmount) : 0;
+  // Commission is clawed back in the same proportion as the refund.
+  const ratio = netCost > 0 ? refundAmount / netCost : 1;
+  const clawback = Math.round(commissionFull * ratio * 100) / 100;
+
+  const label = LABELS[type];
+  const partial = retained > 0;
+
+  await prisma.$transaction(async (tx) => {
+    const data = { status: "CANCELLED" as const };
+    if (type === "FLIGHT") await tx.booking.update({ where: { id }, data });
+    else if (type === "HOTEL") await tx.hotelBooking.update({ where: { id }, data });
+    else if (type === "PACKAGE") await tx.packageBooking.update({ where: { id }, data });
+    else await tx.visaBooking.update({ where: { id }, data });
+
+    if (refundAmount > 0) {
       await recordWalletTransaction(tx, {
-        userId: booking.userId,
+        userId: record!.userId,
         type: "CREDIT",
         reason: "REFUND",
-        amount: netCost,
-        referenceType: "VISA",
-        referenceId: booking.id,
-        description: `Refund — visa booking ${booking.bookingRef} cancelled`,
+        amount: refundAmount,
+        referenceType: type,
+        referenceId: id,
+        description: partial
+          ? `Partial refund — ${label} booking ${record!.bookingRef} cancelled (penalty ${retained})`
+          : `Refund — ${label} booking ${record!.bookingRef} cancelled`,
       });
-      if (commission && Number(commission.commissionAmount) > 0) {
-        await recordWalletTransaction(tx, {
-          userId: booking.userId,
-          type: "DEBIT",
-          reason: "ADJUSTMENT",
-          amount: Number(commission.commissionAmount),
-          referenceType: "VISA",
-          referenceId: booking.id,
-          description: `Commission clawback — visa booking ${booking.bookingRef} cancelled`,
-        });
-      }
-      await logActivity(tx, {
-        actorId: currentUser.id,
-        agencyId: currentUser.agencyId,
-        action: "BOOKING_CANCELLED",
-        description: `${currentUser.name} cancelled visa booking ${booking.bookingRef}`,
+    }
+    if (clawback > 0) {
+      await recordWalletTransaction(tx, {
+        userId: record!.userId,
+        type: "DEBIT",
+        reason: "ADJUSTMENT",
+        amount: clawback,
+        referenceType: type,
+        referenceId: id,
+        description: `Commission clawback — ${label} booking ${record!.bookingRef} cancelled`,
       });
+    }
+
+    await tx.refund.create({
+      data: {
+        productType: type,
+        bookingId: id,
+        bookingRef: record!.bookingRef,
+        userId: record!.userId,
+        agencyId: record!.agencyId,
+        mode: options?.mode ?? "PERCENT",
+        percent: options ? (options.mode === "PERCENT" ? options.value : null) : 100,
+        netCost,
+        refundAmount,
+        retainedAmount: retained,
+        commissionReversed: clawback,
+        reason: options?.reason?.trim() || null,
+        createdById: currentUser.id,
+      },
     });
-  }
+
+    await logActivity(tx, {
+      actorId: currentUser.id,
+      agencyId: currentUser.agencyId,
+      action: "BOOKING_CANCELLED",
+      description: partial
+        ? `${currentUser.name} cancelled ${label} booking ${record!.bookingRef} with partial refund (${refundAmount} of ${netCost})`
+        : `${currentUser.name} cancelled ${label} booking ${record!.bookingRef}`,
+    });
+  });
 
   revalidatePath("/admin/bookings");
   revalidatePath("/agent/bookings");
@@ -189,4 +175,32 @@ export async function cancelBooking(type: ProductType, id: string): Promise<Canc
   revalidatePath("/agent/wallet");
   revalidatePath("/admin/activity");
   return { success: true };
+}
+
+// Used by the cancel dialog to preview the numbers before confirming.
+export async function getCancelPreview(type: ProductType, id: string) {
+  const session = await auth();
+  if (!session) return null;
+  const user = await prisma.user.findUnique({ where: { id: session.user.id } });
+  if (!user) return null;
+  const isAdmin = (ADMIN_ROLES as Role[]).includes(user.role);
+
+  let owner: { userId: string; agencyId: string | null } | null = null;
+  let netCost = 0;
+  if (type === "FLIGHT") {
+    const b = await prisma.booking.findUnique({ where: { id }, include: { passengers: true } });
+    if (b) { owner = b; netCost = Number(b.netFare) * b.passengers.length; }
+  } else if (type === "HOTEL") {
+    const b = await prisma.hotelBooking.findUnique({ where: { id } });
+    if (b) { owner = b; netCost = Number(b.netFare) * b.nights * b.rooms; }
+  } else if (type === "PACKAGE") {
+    const b = await prisma.packageBooking.findUnique({ where: { id } });
+    if (b) { owner = b; netCost = Number(b.netFare) * b.travelers; }
+  } else {
+    const b = await prisma.visaBooking.findUnique({ where: { id } });
+    if (b) { owner = b; netCost = Number(b.netFare) * b.applicants; }
+  }
+  if (!owner) return null;
+  if (owner.userId !== user.id && !(isAdmin && owner.agencyId === user.agencyId)) return null;
+  return { netCost, canPartial: isAdmin };
 }

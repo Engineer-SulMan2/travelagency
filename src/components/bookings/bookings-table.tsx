@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { DatePicker } from "@/components/ui/date-picker";
 import { AmendBookingModal } from "@/components/bookings/amend-booking-modal";
 import { BookingNotesModal } from "@/components/bookings/booking-notes-modal";
+import { CancelBookingModal } from "@/components/bookings/cancel-booking-modal";
 import { downloadCsv } from "@/lib/csv-export";
 import { downloadXlsx } from "@/lib/xlsx-export";
 import { formatCurrency } from "@/lib/currency";
@@ -62,7 +63,7 @@ export function BookingsTable({
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<BookingSummary | null>(null);
   const [amendingBooking, setAmendingBooking] = useState<BookingSummary | null>(null);
   const [notesBooking, setNotesBooking] = useState<BookingSummary | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -92,14 +93,6 @@ export function BookingsTable({
   const hasDateFilter = fromDate || toDate;
   const selectedBookings = filtered.filter((b) => selected.has(rowKey(b)));
   const allFilteredSelected = filtered.length > 0 && filtered.every((b) => selected.has(rowKey(b)));
-
-  async function handleCancel(b: BookingSummary) {
-    if (!confirm(`Cancel booking ${b.bookingRef}?`)) return;
-    setCancellingId(b.id);
-    await cancelBooking(b.type, b.id);
-    setCancellingId(null);
-    router.refresh();
-  }
 
   function clearDates() {
     setFromDate("");
@@ -399,12 +392,11 @@ export function BookingsTable({
                         )}
                         {b.status !== "CANCELLED" && (
                           <button
-                            onClick={() => handleCancel(b)}
-                            disabled={cancellingId === b.id}
+                            onClick={() => setCancelTarget(b)}
                             className="flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-50 disabled:opacity-40"
                           >
                             <XCircle className="h-3.5 w-3.5" />
-                            {cancellingId === b.id ? "Cancelling..." : "Cancel"}
+                            Cancel
                           </button>
                         )}
                       </div>
@@ -415,6 +407,18 @@ export function BookingsTable({
             </tbody>
           </table>
         </div>
+      )}
+
+      {cancelTarget && (
+        <CancelBookingModal
+          booking={cancelTarget}
+          currency={currency}
+          onClose={() => setCancelTarget(null)}
+          onDone={() => {
+            setCancelTarget(null);
+            router.refresh();
+          }}
+        />
       )}
 
       {amendingBooking && (
