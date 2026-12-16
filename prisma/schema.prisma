@@ -1056,3 +1056,40 @@ model Refund {
   @@index([userId])
   @@map("refunds")
 }
+
+// -------------------- Customer portal --------------------
+// A secret, shareable link per booking. The customer (no login) sees a
+// trip summary and can upload passport/ID copies. One link per booking;
+// revoking sets revokedAt, re-sharing issues a fresh token.
+
+model PortalLink {
+  id             String      @id @default(cuid())
+  token          String      @unique
+  productType    ProductType
+  bookingId      String
+  bookingOwnerId String
+  agencyId       String?
+  createdById    String
+  revokedAt      DateTime?
+  createdAt      DateTime    @default(now())
+
+  documents PortalDocument[]
+
+  @@unique([productType, bookingId])
+  @@index([agencyId])
+  @@map("portal_links")
+}
+
+model PortalDocument {
+  id       String     @id @default(cuid())
+  linkId   String
+  link     PortalLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  name     String
+  fileType String
+  fileData String     @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@index([linkId])
+  @@map("portal_documents")
+}

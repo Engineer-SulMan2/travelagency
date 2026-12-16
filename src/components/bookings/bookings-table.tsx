@@ -3,13 +3,14 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FileText, XCircle, CalendarClock, Download, FileSpreadsheet, Search, X, Ticket, Building2, MessageSquare, Printer, UserRound } from "lucide-react";
+import { Share2, FileText, XCircle, CalendarClock, Download, FileSpreadsheet, Search, X, Ticket, Building2, MessageSquare, Printer, UserRound } from "lucide-react";
 import { cancelBooking } from "@/lib/actions/cancel-booking";
 import { cn } from "@/lib/utils";
 import { DatePicker } from "@/components/ui/date-picker";
 import { AmendBookingModal } from "@/components/bookings/amend-booking-modal";
 import { BookingNotesModal } from "@/components/bookings/booking-notes-modal";
 import { CancelBookingModal } from "@/components/bookings/cancel-booking-modal";
+import { SharePortalModal } from "@/components/bookings/share-portal-modal";
 import { downloadCsv } from "@/lib/csv-export";
 import { downloadXlsx } from "@/lib/xlsx-export";
 import { formatCurrency } from "@/lib/currency";
@@ -64,6 +65,7 @@ export function BookingsTable({
   const [toDate, setToDate] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [cancelTarget, setCancelTarget] = useState<BookingSummary | null>(null);
+  const [shareTarget, setShareTarget] = useState<BookingSummary | null>(null);
   const [amendingBooking, setAmendingBooking] = useState<BookingSummary | null>(null);
   const [notesBooking, setNotesBooking] = useState<BookingSummary | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -356,6 +358,12 @@ export function BookingsTable({
                         >
                           <UserRound className="h-3.5 w-3.5" /> Trip Summary
                         </Link>
+                        <button
+                          onClick={() => setShareTarget(b)}
+                          className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100"
+                        >
+                          <Share2 className="h-3.5 w-3.5" /> Portal
+                        </button>
                         <WhatsAppShareButton
                           url={`/trip-summary/${b.type.toLowerCase()}/${b.id}`}
                           message={`Hi! Here's your trip summary for ${b.bookingRef}:`}
@@ -408,6 +416,8 @@ export function BookingsTable({
           </table>
         </div>
       )}
+
+      {shareTarget && <SharePortalModal booking={shareTarget} onClose={() => setShareTarget(null)} />}
 
       {cancelTarget && (
         <CancelBookingModal
