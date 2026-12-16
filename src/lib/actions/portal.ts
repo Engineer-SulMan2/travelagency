@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Role, type ProductType } from "@prisma/client";
+import { headers } from "next/headers";
+import { isWhatsAppConfigured, normalizePhone, sendWhatsAppTemplate, TEMPLATES } from "@/lib/whatsapp";
 
 const ADMIN_ROLES = [Role.SUPER_ADMIN, Role.AGENCY_ADMIN];
 
@@ -184,4 +186,62 @@ export async function uploadPortalDocument(
 
   revalidatePath(`/portal/${token}`);
   return { success: true };
+}
+
+
+// Sends the portal link to the customer through the WhatsApp Business API
+// and remembers their number, so the automatic travel reminder can reach
+// them later.
+export async function sendPortalOnWhatsApp(
+  type: ProductType,
+  bookingId: string,
+  phone: string
+): Promise<PortalState> {
+  if (!isWhatsAppConfigured()) {
+    return { error: "WhatsApp automation is not set up yet (missing WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID)." };
+  }
+  const found = await loadOwnedBooking(type, bookingId);
+  if (!found) return { error: "Booking not found" };
+
+  const to = normalizePhone(phone);
+  if (!to) return { error: "Enter a valid number, e.g. 0300 1234567 or +92 300 1234567" };
+
+  const linkRes = await getOrCreatePortalLink(type, bookingId);
+  if (!linkRes.token) return { error: linkRes.error ?? "Could not create link" };
+
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  const proto = h.get("x-forwarded-proto") ?? "https";
+  const url = `${proto}://${host}/portal/${linkRes.token}`;
+
+  const [agency, ref] = await Promise.all([
+    found.rec.agencyId ? prisma.agency.findUnique({ where: { id: found.rec.agencyId } }) : null,
+    bookingRefOf(type, bookingId),
+  ]);
+
+  const sent = await sendWhatsAppTemplate(to, TEMPLATES.confirm(), [
+    ref ?? "your booking",
+    agency?.name ?? "Travel Agency",
+    url,
+  ]);
+  if (!sent.ok) return { error: sent.error };
+
+  await prisma.portalLink.update({
+    where: { productType_bookingId: { productType: type, bookingId } },
+    data: { customerPhone: to, reminderSentAt: null },
+  });
+  return { success: true };
+}
+
+async function bookingRefOf(type: ProductType, id: string): Promise<string | null> {
+  const sel = { select: { bookingRef: true } };
+  const r =
+    type === "FLIGHT"
+      ? await prisma.booking.findUnique({ where: { id }, ...sel })
+      : type === "HOTEL"
+        ? await prisma.hotelBooking.findUnique({ where: { id }, ...sel })
+        : type === "PACKAGE"
+          ? await prisma.packageBooking.findUnique({ where: { id }, ...sel })
+          : await prisma.visaBooking.findUnique({ where: { id }, ...sel });
+  return r?.bookingRef ?? null;
 }

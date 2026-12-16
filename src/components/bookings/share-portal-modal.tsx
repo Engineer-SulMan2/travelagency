@@ -8,6 +8,7 @@ import {
   revokePortalLink,
   getPortalDocuments,
   deletePortalDocument,
+  sendPortalOnWhatsApp,
   type PortalDocumentRow,
 } from "@/lib/actions/portal";
 import type { BookingSummary } from "@/types/booking-summary";
@@ -18,6 +19,9 @@ export function SharePortalModal({ booking, onClose }: { booking: BookingSummary
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [revoked, setRevoked] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [waBusy, setWaBusy] = useState(false);
+  const [waMsg, setWaMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   async function load() {
     const [link, list] = await Promise.all([
@@ -45,6 +49,14 @@ export function SharePortalModal({ booking, onClose }: { booking: BookingSummary
     await revokePortalLink(booking.type, booking.id);
     setRevoked(true);
     setUrl("");
+  }
+
+  async function sendWa() {
+    setWaBusy(true);
+    setWaMsg(null);
+    const res = await sendPortalOnWhatsApp(booking.type, booking.id, phone);
+    setWaBusy(false);
+    setWaMsg(res.error ? { ok: false, text: res.error } : { ok: true, text: "Sent! A reminder will also go out 3 days before travel." });
   }
 
   async function removeDoc(id: string) {
@@ -103,6 +115,33 @@ export function SharePortalModal({ booking, onClose }: { booking: BookingSummary
               </div>
             </div>
           )
+        )}
+
+        {url && (
+          <div className="mt-5 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3">
+            <p className="text-sm font-semibold text-slate-900">Send automatically on WhatsApp</p>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Sends the link from your business number and reminds the customer 3 days before travel.
+            </p>
+            <div className="mt-2 flex gap-2">
+              <input
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="0300 1234567"
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-400"
+              />
+              <button
+                onClick={sendWa}
+                disabled={waBusy || !phone.trim()}
+                className="rounded-xl bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-40"
+              >
+                {waBusy ? "Sending..." : "Send"}
+              </button>
+            </div>
+            {waMsg && (
+              <p className={`mt-2 text-xs ${waMsg.ok ? "text-emerald-700" : "text-red-600"}`}>{waMsg.text}</p>
+            )}
+          </div>
         )}
 
         <div className="mt-6">

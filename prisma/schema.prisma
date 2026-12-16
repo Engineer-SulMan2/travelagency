@@ -1073,6 +1073,11 @@ model PortalLink {
   revokedAt      DateTime?
   createdAt      DateTime    @default(now())
 
+  // WhatsApp automation: the customer's number (international format, digits
+  // only) once the agent sends the link, and when the travel reminder went out.
+  customerPhone  String?
+  reminderSentAt DateTime?
+
   documents PortalDocument[]
 
   @@unique([productType, bookingId])
