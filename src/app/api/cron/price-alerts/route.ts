@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { searchFlights } from "@/lib/flights/provider";
+import { runBirthdayReminders } from "@/lib/birthdays";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -13,6 +14,15 @@ export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  // Customer birthday reminders ride along on this daily cron.
+  let birthdays: { withBirthday: number; notified: number } | { error: string };
+  try {
+    birthdays = await runBirthdayReminders();
+  } catch (err) {
+    birthdays = { error: err instanceof Error ? err.message : "failed" };
+    console.error("[birthdays]", err);
   }
 
   const today = new Date().toISOString().slice(0, 10);
@@ -81,5 +91,5 @@ export async function GET(req: Request) {
     }
   }
 
-  return NextResponse.json({ alerts: alerts.length, checked, notified, failed });
+  return NextResponse.json({ alerts: alerts.length, checked, notified, failed, birthdays });
 }

@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { GlobalSearch } from "@/components/search/global-search";
 import { InactivityTimeout } from "@/components/security/inactivity-timeout";
+import { KeyboardShortcuts } from "@/components/shortcuts/keyboard-shortcuts";
 
 type SubLink = { label: string; href: string };
 type NavEntry =
@@ -76,6 +77,8 @@ const ADMIN_NAV: NavEntry[] = [
   { type: "link", label: "Payouts", href: "/admin/payouts", icon: WalletIcon },
   { type: "link", label: "Reports", href: "/admin/reports", icon: BarChart3 },
   { type: "link", label: "Accounts Export", href: "/admin/accounts", icon: FileText },
+  { type: "link", label: "Expenses", href: "/admin/expenses", icon: WalletIcon },
+  { type: "link", label: "Branches", href: "/admin/branches", icon: Building2 },
   { type: "link", label: "Leaderboard", href: "/admin/leaderboard", icon: BarChart3 },
   { type: "link", label: "Price Alerts", href: "/admin/alerts", icon: Bell },
   { type: "link", label: "Markup & Commission", href: "/admin/markup", icon: Percent },
@@ -325,6 +328,7 @@ export function DashboardShell({
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <InactivityTimeout />
+      <KeyboardShortcuts base={isAdmin ? "/admin" : "/agent"} isAdmin={isAdmin} />
       <div className="flex items-center justify-between border-b border-slate-100 bg-white px-4 py-3 md:hidden">
         <div className="flex items-center gap-2">
           {logoUrl ? (

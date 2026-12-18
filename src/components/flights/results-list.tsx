@@ -1,6 +1,7 @@
 "use client";
 
-import { Plane, Clock } from "lucide-react";
+import { useState } from "react";
+import { Plane, Clock, X, GitCompareArrows } from "lucide-react";
 import type { FlightResult, FlightItinerary } from "@/types/flight";
 
 function formatTime(iso: string) {
@@ -81,6 +82,144 @@ function ItineraryRow({ itinerary, label }: { itinerary: FlightItinerary; label?
   );
 }
 
+const MAX_COMPARE = 3;
+
+function totalMinutes(f: FlightResult) {
+  return f.itineraries.reduce((sum, it) => sum + it.segments.reduce((s, seg) => s + seg.durationMinutes, 0), 0);
+}
+
+function stopsLabel(f: FlightResult) {
+  return f.itineraries
+    .map((it) => (it.segments.length === 1 ? "Non-stop" : `${it.segments.length - 1} stop${it.segments.length > 2 ? "s" : ""}`))
+    .join(" / ");
+}
+
+function CompareModal({
+  flights,
+  markupPct,
+  onClose,
+  onSelect,
+}: {
+  flights: FlightResult[];
+  markupPct: number;
+  onClose: () => void;
+  onSelect: (f: FlightResult) => void;
+}) {
+  const price = (f: FlightResult) => Math.round(f.netFare * (1 + markupPct / 100));
+  const cheapest = Math.min(...flights.map(price));
+  const fastest = Math.min(...flights.map(totalMinutes));
+
+  const rows: { label: string; render: (f: FlightResult) => React.ReactNode }[] = [
+    {
+      label: "Airline",
+      render: (f) => [...new Set(f.itineraries.flatMap((it) => it.segments.map((s) => s.airline)))].join(", "),
+    },
+    {
+      label: "Route",
+      render: (f) =>
+        f.itineraries.map((it, i) => (
+          <div key={i}>
+            {it.segments[0].origin} → {it.segments[it.segments.length - 1].destination}
+          </div>
+        )),
+    },
+    {
+      label: "Departs",
+      render: (f) =>
+        f.itineraries.map((it, i) => (
+          <div key={i}>
+            {formatDate(it.segments[0].departureAt)}, {formatTime(it.segments[0].departureAt)}
+          </div>
+        )),
+    },
+    {
+      label: "Arrives",
+      render: (f) =>
+        f.itineraries.map((it, i) => {
+          const last = it.segments[it.segments.length - 1];
+          return (
+            <div key={i}>
+              {formatDate(last.arrivalAt)}, {formatTime(last.arrivalAt)}
+            </div>
+          );
+        }),
+    },
+    {
+      label: "Duration",
+      render: (f) => (
+        <span className={totalMinutes(f) === fastest ? "font-semibold text-emerald-600" : ""}>
+          {formatDuration(totalMinutes(f))}
+          {totalMinutes(f) === fastest && flights.length > 1 ? " · fastest" : ""}
+        </span>
+      ),
+    },
+    { label: "Stops", render: stopsLabel },
+    { label: "Seats left", render: (f) => f.seatsLeft },
+    {
+      label: "Refundable",
+      render: (f) => (
+        <span className={f.refundable ? "text-emerald-600" : "text-slate-500"}>{f.refundable ? "Yes" : "No"}</span>
+      ),
+    },
+    { label: "Net fare", render: (f) => formatMoney(f.netFare) },
+    {
+      label: `Selling (+${markupPct}%)`,
+      render: (f) => (
+        <span className={price(f) === cheapest ? "font-bold text-emerald-600" : "font-bold text-slate-900"}>
+          {formatMoney(price(f))}
+          {price(f) === cheapest && flights.length > 1 ? " · cheapest" : ""}
+        </span>
+      ),
+    },
+  ];
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={onClose}>
+      <div
+        className="max-h-[90vh] w-full max-w-4xl overflow-auto rounded-2xl bg-white p-6 shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+            <GitCompareArrows className="h-5 w-5 text-indigo-600" /> Compare flights
+          </h3>
+          <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <table className="w-full text-sm">
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.label} className="border-t border-slate-100 align-top">
+                <td className="w-32 py-3 pr-3 text-xs font-medium uppercase tracking-wide text-slate-400">{r.label}</td>
+                {flights.map((f) => (
+                  <td key={f.id} className="py-3 pr-3 text-slate-800">
+                    {r.render(f)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            <tr className="border-t border-slate-100">
+              <td />
+              {flights.map((f) => (
+                <td key={f.id} className="py-3 pr-3">
+                  <button
+                    onClick={() => onSelect(f)}
+                    className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+                  >
+                    Select
+                  </button>
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export function FlightResultsList({
   results,
   markupPct,
@@ -90,6 +229,15 @@ export function FlightResultsList({
   markupPct: number;
   onSelect: (flight: FlightResult) => void;
 }) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const [comparing, setComparing] = useState(false);
+
+  function togglePick(id: string) {
+    setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev.length >= MAX_COMPARE ? prev : [...prev, id]));
+  }
+
+  const pickedFlights = results.filter((r) => picked.includes(r.id));
+
   if (results.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
@@ -110,7 +258,16 @@ export function FlightResultsList({
               <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
                 {tripTypeLabel(flight.itineraries.length)}
               </span>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
+                <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={picked.includes(flight.id)}
+                    disabled={!picked.includes(flight.id) && picked.length >= MAX_COMPARE}
+                    onChange={() => togglePick(flight.id)}
+                  />
+                  Compare
+                </label>
                 <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
                   {flight.seatsLeft} seats left
                 </span>
@@ -155,6 +312,38 @@ export function FlightResultsList({
           </div>
         );
       })}
+
+      {pickedFlights.length > 0 && (
+        <div className="sticky bottom-4 z-10 flex items-center justify-between rounded-2xl border border-indigo-200 bg-white px-5 py-3 shadow-lg">
+          <p className="text-sm text-slate-600">
+            {pickedFlights.length} selected for comparison (max {MAX_COMPARE})
+          </p>
+          <div className="flex gap-2">
+            <button onClick={() => setPicked([])} className="rounded-lg px-3 py-2 text-sm text-slate-500 hover:bg-slate-100">
+              Clear
+            </button>
+            <button
+              onClick={() => setComparing(true)}
+              disabled={pickedFlights.length < 2}
+              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+            >
+              Compare
+            </button>
+          </div>
+        </div>
+      )}
+
+      {comparing && pickedFlights.length >= 2 && (
+        <CompareModal
+          flights={pickedFlights}
+          markupPct={markupPct}
+          onClose={() => setComparing(false)}
+          onSelect={(f) => {
+            setComparing(false);
+            onSelect(f);
+          }}
+        />
+      )}
     </div>
   );
 }

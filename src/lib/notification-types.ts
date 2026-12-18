@@ -12,4 +12,5 @@ export const MUTABLE_TYPES: { type: NotificationType; label: string; hint: strin
   { type: "REQUEST_UPDATE", label: "Amendment requests", hint: "Requests sent, approved or rejected" },
   { type: "VISA_STATUS", label: "Visa status changes", hint: "Visa moves to a new stage" },
   { type: "PRICE_ALERT", label: "Fare price alerts", hint: "A watched route drops to your target price" },
+  { type: "CUSTOMER_BIRTHDAY", label: "Customer birthdays", hint: "A customer you added has a birthday today" },
 ];

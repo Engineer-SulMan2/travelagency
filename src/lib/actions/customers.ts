@@ -24,9 +24,14 @@ const customerSchema = z.object({
   phone: z.string().optional(),
   email: z.string().email("Invalid email").optional().or(z.literal("")),
   passportNumber: z.string().optional(),
+  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date of birth").optional(),
   notes: z.string().optional(),
   tags: z.string().optional(),
 });
+
+function parseDob(v: string | undefined) {
+  return v ? new Date(`${v}T00:00:00Z`) : null;
+}
 
 export async function createCustomer(
   _prevState: CustomerFormState,
@@ -43,6 +48,7 @@ export async function createCustomer(
     phone: formData.get("phone") || undefined,
     email: formData.get("email") || undefined,
     passportNumber: formData.get("passportNumber") || undefined,
+    dateOfBirth: formData.get("dateOfBirth") || undefined,
     notes: formData.get("notes") || undefined,
     tags: formData.get("tags") || undefined,
   });
@@ -56,6 +62,7 @@ export async function createCustomer(
       phone: parsed.data.phone || null,
       email: parsed.data.email || null,
       passportNumber: parsed.data.passportNumber || null,
+      dateOfBirth: parseDob(parsed.data.dateOfBirth),
       notes: parsed.data.notes || null,
       tags: parseTags(parsed.data.tags),
       agencyId: user.agencyId,
@@ -82,6 +89,7 @@ export async function updateCustomer(input: {
   phone: string;
   email: string;
   passportNumber: string;
+  dateOfBirth?: string;
   notes: string;
   tags: string;
 }): Promise<CustomerFormState> {
@@ -101,6 +109,7 @@ export async function updateCustomer(input: {
     phone: input.phone || undefined,
     email: input.email || undefined,
     passportNumber: input.passportNumber || undefined,
+    dateOfBirth: input.dateOfBirth || undefined,
     notes: input.notes || undefined,
     tags: input.tags || undefined,
   });
@@ -115,6 +124,7 @@ export async function updateCustomer(input: {
       phone: parsed.data.phone || null,
       email: parsed.data.email || null,
       passportNumber: parsed.data.passportNumber || null,
+      dateOfBirth: parseDob(parsed.data.dateOfBirth),
       notes: parsed.data.notes || null,
       tags: parseTags(parsed.data.tags),
     },

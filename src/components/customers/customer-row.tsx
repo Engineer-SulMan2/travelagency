@@ -34,6 +34,7 @@ export function CustomerRow({ customer, isRepeat = false }: { customer: Customer
   const [email, setEmail] = useState(customer.email ?? "");
   const [passportNumber, setPassportNumber] = useState(customer.passportNumber ?? "");
   const [tags, setTags] = useState((customer.tags ?? []).join(", "));
+  const [dateOfBirth, setDateOfBirth] = useState(customer.dateOfBirth ?? "");
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +60,7 @@ export function CustomerRow({ customer, isRepeat = false }: { customer: Customer
       phone,
       email,
       passportNumber,
+      dateOfBirth,
       notes: customer.notes ?? "",
       tags,
     });
@@ -84,6 +86,14 @@ export function CustomerRow({ customer, isRepeat = false }: { customer: Customer
       <tr className="border-b border-slate-50 last:border-0">
         <td className="py-3 pr-4">
           <input value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputClass} />
+          <label className="mt-1.5 block text-[10px] font-medium uppercase tracking-wide text-slate-400">Birthday</label>
+          <input
+            type="date"
+            value={dateOfBirth}
+            max={new Date().toISOString().slice(0, 10)}
+            onChange={(e) => setDateOfBirth(e.target.value)}
+            className={inputClass}
+          />
         </td>
         <td className="py-3 pr-4">
           <input value={phone} onChange={(e) => setPhone(e.target.value)} className={inputClass} />
@@ -131,6 +141,11 @@ export function CustomerRow({ customer, isRepeat = false }: { customer: Customer
     <tr className="border-b border-slate-50 text-sm transition-colors last:border-0 hover:bg-slate-50/60">
       <td className="py-3.5 pr-4 font-medium text-slate-900">
         {customer.fullName}
+        {customer.dateOfBirth && (
+          <span className="ml-1.5 text-[11px] font-normal text-slate-400">
+            🎂 {new Date(`${customer.dateOfBirth}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" })}
+          </span>
+        )}
         {isRepeat && (
           <span className="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-600">
             <Repeat className="h-2.5 w-2.5" /> Repeat

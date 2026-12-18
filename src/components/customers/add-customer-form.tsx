@@ -66,6 +66,10 @@ export function AddCustomerForm() {
           <label className={labelClass}>Passport number</label>
           <input name="passportNumber" className={fieldClass} placeholder="Optional" />
         </div>
+        <div>
+          <label className={labelClass}>Date of birth (for birthday reminders)</label>
+          <input name="dateOfBirth" type="date" max={new Date().toISOString().slice(0, 10)} className={fieldClass} />
+        </div>
         <div className="sm:col-span-2">
           <label className={labelClass}>Notes</label>
           <textarea name="notes" rows={2} className={fieldClass} placeholder="Preferences, family members, etc." />

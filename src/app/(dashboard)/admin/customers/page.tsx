@@ -27,6 +27,7 @@ export default async function AdminCustomersPage() {
     phone: c.phone,
     email: c.email,
     passportNumber: c.passportNumber,
+    dateOfBirth: c.dateOfBirth ? c.dateOfBirth.toISOString().slice(0, 10) : null,
     notes: c.notes,
     tags: c.tags,
     loyaltyPoints: c.loyaltyPoints,

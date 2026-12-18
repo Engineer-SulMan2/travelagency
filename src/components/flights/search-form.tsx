@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowRightLeft, Search, Users2, Armchair, Plus, X, Star, BookmarkPlus } from "lucide-react";
+import { ArrowRightLeft, Search, Users2, Armchair, Plus, X, Star, BookmarkPlus, History } from "lucide-react";
 import { AirportAutocomplete } from "@/components/flights/airport-autocomplete";
 import { DatePicker } from "@/components/ui/date-picker";
 import { cn } from "@/lib/utils";
@@ -29,6 +29,46 @@ function defaultDate(offsetDays = 7) {
 
 const MAX_MULTI_CITY_LEGS = 5;
 
+// Recent searches live in this browser only (localStorage) — per device, per user.
+const RECENT_KEY = "recentFlightSearches";
+const MAX_RECENT = 5;
+
+type RecentSearch = {
+  tripType: TripType;
+  legs: FlightSearchLeg[];
+  returnDate: string;
+  passengers: number;
+  cabinClass: CabinClass;
+};
+
+function readRecent(): RecentSearch[] {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeRecent(list: RecentSearch[]) {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch {
+    // storage full / blocked — recent searches are just a convenience
+  }
+}
+
+function recentLabel(r: RecentSearch) {
+  const route = r.legs.map((l) => `${l.origin}→${l.destination}`).join(", ");
+  return r.tripType === "ROUND_TRIP" ? `${route} (return)` : route;
+}
+
+// A saved search may have dates in the past — never restore those.
+function futureOr(date: string, fallback: string) {
+  return date && date >= new Date().toISOString().slice(0, 10) ? date : fallback;
+}
+
 export function FlightSearchForm({
   onSearch,
   loading,
@@ -46,10 +86,31 @@ export function FlightSearchForm({
   const [error, setError] = useState<string | null>(null);
   const [savedRoutes, setSavedRoutes] = useState<SavedRouteRow[]>([]);
   const [savingRoute, setSavingRoute] = useState(false);
+  const [recent, setRecent] = useState<RecentSearch[]>([]);
 
   useEffect(() => {
     getMySavedRoutes().then(setSavedRoutes);
+    setRecent(readRecent());
   }, []);
+
+  function applyRecent(r: RecentSearch) {
+    setTripType(r.tripType);
+    setLegs(
+      r.legs.map((l, i) => ({
+        ...l,
+        departureDate: futureOr(l.departureDate, defaultDate(7 + i * 7)),
+      }))
+    );
+    setReturnDate(futureOr(r.returnDate, defaultDate(14)));
+    setPassengers(r.passengers);
+    setCabinClass(r.cabinClass);
+    setError(null);
+  }
+
+  function clearRecent() {
+    writeRecent([]);
+    setRecent([]);
+  }
 
   function applyRoute(route: SavedRouteRow) {
     setLegs((prev) => [{ ...prev[0], origin: route.origin, destination: route.destination }, ...prev.slice(1)]);
@@ -131,6 +192,18 @@ export function FlightSearchForm({
     const finalLegs: FlightSearchLeg[] =
       tripType === "ROUND_TRIP" ? [legs[0], { origin: legs[0].destination, destination: legs[0].origin, departureDate: returnDate }] : legs;
 
+    // Remember this search (newest first, no duplicates, max 5).
+    const entry: RecentSearch = {
+      tripType,
+      legs: tripType === "ROUND_TRIP" ? [legs[0]] : legs,
+      returnDate,
+      passengers,
+      cabinClass,
+    };
+    const next = [entry, ...readRecent().filter((r) => recentLabel(r) !== recentLabel(entry))].slice(0, MAX_RECENT);
+    writeRecent(next);
+    setRecent(next);
+
     onSearch({ tripType, legs: finalLegs, passengers, cabinClass });
   }
 
@@ -156,6 +229,26 @@ export function FlightSearchForm({
           </button>
         ))}
       </div>
+
+      {/* Recent searches */}
+      {recent.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5">
+          <History className="h-3.5 w-3.5 text-slate-400" />
+          {recent.map((r, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => applyRecent(r)}
+              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+            >
+              {recentLabel(r)}
+            </button>
+          ))}
+          <button type="button" onClick={clearRecent} className="ml-1 text-xs text-slate-400 hover:text-red-500">
+            Clear
+          </button>
+        </div>
+      )}
 
       {/* Saved routes */}
       {savedRoutes.length > 0 && (

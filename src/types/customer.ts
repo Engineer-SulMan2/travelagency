@@ -4,6 +4,7 @@ export type CustomerSummary = {
   phone: string | null;
   email: string | null;
   passportNumber: string | null;
+  dateOfBirth: string | null; // YYYY-MM-DD
   notes: string | null;
   tags: string[];
   loyaltyPoints: number;

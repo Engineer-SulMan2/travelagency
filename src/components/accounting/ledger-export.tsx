@@ -34,6 +34,8 @@ export function LedgerExport({ ledger, month, agencyName }: { ledger: Ledger; mo
           ["Agency share", t.agencyShare],
           ["Wallet top-ups", t.topups],
           ["Refunds paid to wallets", t.refunded],
+          ["Expenses", t.expenses],
+          ["Net profit (agency share - expenses)", t.netProfit],
         ]
       ),
       "Summary"
@@ -61,6 +63,14 @@ export function LedgerExport({ ledger, month, agencyName }: { ledger: Ledger; mo
         ledger.refunds.map((r) => [r.date, r.ref, r.type, r.netCost, r.refunded, r.penaltyKept, r.commissionReversed, r.reason])
       ),
       "Refunds"
+    );
+    XLSX.utils.book_append_sheet(
+      wb,
+      sheet(
+        ["Date", "Category", "Note", "Amount"],
+        ledger.expenses.map((e) => [e.date, e.category, e.note, e.amount])
+      ),
+      "Expenses"
     );
     XLSX.writeFile(wb, `accounts-${month}.xlsx`);
   }
@@ -96,6 +106,8 @@ th{background:#f1f5f9}.n{text-align:right}
 <tr><td>Agency share</td><td class="n">PKR ${money(t.agencyShare)}</td></tr>
 <tr><td>Wallet top-ups</td><td class="n">PKR ${money(t.topups)}</td></tr>
 <tr><td>Refunds paid</td><td class="n">PKR ${money(t.refunded)}</td></tr>
+<tr><td>Expenses</td><td class="n">PKR ${money(t.expenses)}</td></tr>
+<tr><td><b>Net profit</b></td><td class="n"><b>PKR ${money(t.netProfit)}</b></td></tr>
 </table>
 <h2>Bookings</h2>
 <table><tr><th>Date</th><th>Ref</th><th>Type</th><th>Agent</th><th>Status</th><th class="n">Selling</th><th class="n">Net</th><th class="n">Commission</th><th class="n">Agency</th></tr>${rows}</table>

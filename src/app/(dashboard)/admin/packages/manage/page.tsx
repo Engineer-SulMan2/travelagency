@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { Role } from "@prisma/client";
 import { AddPackageForm } from "@/components/packages/add-package-form";
 import { BulkImportPackages } from "@/components/packages/bulk-import-packages";
+import { UmrahBuilder } from "@/components/packages/umrah-builder";
 import { ManagePackageRow } from "@/components/packages/manage-package-row";
 
 export default async function ManagePackagesPage() {
@@ -58,6 +59,7 @@ export default async function ManagePackagesPage() {
 
       <div className="mb-5 flex flex-wrap items-start gap-3">
         <AddPackageForm />
+        <UmrahBuilder />
         <BulkImportPackages />
       </div>
 

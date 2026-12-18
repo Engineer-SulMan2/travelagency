@@ -46,9 +46,17 @@ export type LedgerRefundRow = {
   reason: string;
 };
 
+export type LedgerExpenseRow = {
+  date: string;
+  category: string;
+  note: string;
+  amount: number;
+};
+
 export type Ledger = {
   label: string;
   bookings: LedgerBooking[];
+  expenses: LedgerExpenseRow[];
   wallet: LedgerWalletRow[];
   refunds: LedgerRefundRow[];
   totals: {
@@ -60,6 +68,8 @@ export type Ledger = {
     agencyShare: number;
     topups: number;
     refunded: number;
+    expenses: number;
+    netProfit: number; // agency share minus expenses
   };
 };
 
@@ -71,12 +81,13 @@ export async function getMonthlyLedger(agencyId: string | null, month: string): 
   const commissionSel = { select: { commissionAmount: true, agencyShare: true, markupAmount: true } };
   const userSel = { select: { name: true } };
 
-  const [flights, hotels, packages, visas, refunds] = await Promise.all([
+  const [flights, hotels, packages, visas, refunds, expenseRecords] = await Promise.all([
     prisma.booking.findMany({ where, include: { user: userSel, commission: commissionSel, _count: { select: { passengers: true } } } }),
     prisma.hotelBooking.findMany({ where, include: { user: userSel, commission: commissionSel } }),
     prisma.packageBooking.findMany({ where, include: { user: userSel, commission: commissionSel } }),
     prisma.visaBooking.findMany({ where, include: { user: userSel, commission: commissionSel } }),
     prisma.refund.findMany({ where, orderBy: { createdAt: "asc" } }),
+    prisma.expense.findMany({ where: { agencyId, spentOn: { gte: start, lt: end } }, orderBy: { spentOn: "asc" } }),
   ]);
 
   type Row = {
@@ -136,6 +147,13 @@ export async function getMonthlyLedger(agencyId: string | null, month: string): 
     reason: r.reason ?? "",
   }));
 
+  const expenseRows: LedgerExpenseRow[] = expenseRecords.map((e) => ({
+    date: day(e.spentOn),
+    category: e.category,
+    note: e.note ?? "",
+    amount: Number(e.amount),
+  }));
+
   const live = bookings.filter((b) => b.status !== "CANCELLED");
   const sum = (arr: number[]) => arr.reduce((a, b) => a + b, 0);
 
@@ -144,6 +162,7 @@ export async function getMonthlyLedger(agencyId: string | null, month: string): 
     bookings,
     wallet,
     refunds: refundRows,
+    expenses: expenseRows,
     totals: {
       bookings: live.length,
       revenue: sum(live.map((b) => b.selling)),
@@ -153,6 +172,8 @@ export async function getMonthlyLedger(agencyId: string | null, month: string): 
       agencyShare: sum(live.map((b) => b.agencyShare)),
       topups: sum(wallet.filter((w) => w.reason === "TOPUP").map((w) => w.amount)),
       refunded: sum(refundRows.map((r) => r.refunded)),
+      expenses: sum(expenseRows.map((e) => e.amount)),
+      netProfit: sum(live.map((b) => b.agencyShare)) - sum(expenseRows.map((e) => e.amount)),
     },
   };
 }

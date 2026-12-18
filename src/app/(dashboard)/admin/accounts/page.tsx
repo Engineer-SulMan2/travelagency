@@ -36,6 +36,8 @@ export default async function AccountsPage({
     ["Agency share", money(t.agencyShare)],
     ["Wallet top-ups", money(t.topups)],
     ["Refunds paid", money(t.refunded)],
+    ["Expenses", money(t.expenses)],
+    ["Net profit", money(t.netProfit)],
   ];
 
   return (
