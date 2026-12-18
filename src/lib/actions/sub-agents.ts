@@ -2,12 +2,14 @@
 
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import { validateNewPassword } from "@/lib/password-policy";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-log";
 import { checkPassword } from "@/lib/reauth";
 import { Role, UserStatus } from "@prisma/client";
+import { hasAdminPermission } from "@/lib/permission-check";
 
 // Role[] explicit type set ki hai taake TypeScript type mismatch fail na kare
 const ADMIN_ROLES: Role[] = [Role.SUPER_ADMIN, Role.AGENCY_ADMIN];
@@ -19,6 +21,7 @@ async function requireAgencyAdmin() {
   }
   const admin = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!admin) throw new Error("Not authorized");
+  if (!(await hasAdminPermission(admin.id, "SUB_AGENTS"))) throw new Error("Not authorized");
   return admin;
 }
 
@@ -27,7 +30,7 @@ async function requireAgencyAdmin() {
 const createSubAgentSchema = z.object({
   name: z.string().min(2, "Name is too short"),
   email: z.string().email("Invalid email"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
   markupPct: z.coerce.number().min(0).max(100),
   commissionPct: z.coerce.number().min(0).max(100),
   creditLimit: z.coerce.number().min(0).default(0),
@@ -55,6 +58,9 @@ export async function createSubAgent(
   }
 
   const { name, email, password, markupPct, commissionPct, creditLimit } = parsed.data;
+
+  const passwordError = await validateNewPassword(password, { email, name });
+  if (passwordError) return { error: passwordError };
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {

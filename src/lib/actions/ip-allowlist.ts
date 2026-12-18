@@ -6,13 +6,16 @@ import { prisma } from "@/lib/prisma";
 import { getClientIp } from "@/lib/rate-limit";
 import { ipMatches, isValidAllowEntry } from "@/lib/ip-allowlist";
 import { logActivity } from "@/lib/activity-log";
+import { alertAgencyAdmins } from "@/lib/security-alerts";
 import { Role } from "@prisma/client";
+import { isFullAdmin } from "@/lib/permission-check";
 
 export type IpAllowlistState = { error?: string; success?: boolean };
 
 async function agencyAdmin() {
   const session = await auth();
   if (!session || session.user.role !== Role.AGENCY_ADMIN) return null;
+  if (!(await isFullAdmin(session.user.id))) return null;
   return prisma.user.findUnique({ where: { id: session.user.id } });
 }
 
@@ -57,6 +60,16 @@ export async function saveIpAllowlist(raw: string): Promise<IpAllowlistState> {
           ? `${admin.name} turned off the admin IP restriction`
           : `${admin.name} restricted admin sign-in to ${entries.length} IP entr${entries.length === 1 ? "y" : "ies"}`,
     });
+  });
+
+  await alertAgencyAdmins({
+    agencyId: admin.agencyId,
+    title: "Admin IP restriction changed",
+    message:
+      entries.length === 0
+        ? `${admin.name} turned off the admin IP restriction.`
+        : `${admin.name} restricted admin sign-in to ${entries.length} IP entr${entries.length === 1 ? "y" : "ies"}.`,
+    link: "/admin/security",
   });
 
   revalidatePath("/admin/security");

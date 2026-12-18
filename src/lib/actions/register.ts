@@ -4,13 +4,15 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, getClientIp, tooManyMessage } from "@/lib/rate-limit";
+import { verifyCaptcha } from "@/lib/turnstile";
+import { validateNewPassword } from "@/lib/password-policy";
 import { Role, UserStatus } from "@prisma/client";
 
 const registerSchema = z.object({
   agencyName: z.string().min(2, "Agency name is too short"),
   name: z.string().min(2, "Name is too short"),
   email: z.string().email("Invalid email"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
 });
 
 export type RegisterState = {
@@ -30,8 +32,12 @@ export async function registerAgency(
   _prevState: RegisterState,
   formData: FormData
 ): Promise<RegisterState> {
-  const limited = await rateLimit(`register:ip:${await getClientIp()}`, 5, 3600);
+  const ip = await getClientIp();
+  const limited = await rateLimit(`register:ip:${ip}`, 5, 3600);
   if (!limited.ok) return { error: tooManyMessage(limited) };
+
+  const captchaError = await verifyCaptcha(formData.get("cf-turnstile-response"), ip);
+  if (captchaError) return { error: captchaError };
 
   const parsed = registerSchema.safeParse({
     agencyName: formData.get("agencyName"),
@@ -45,6 +51,9 @@ export async function registerAgency(
   }
 
   const { agencyName, name, email, password } = parsed.data;
+
+  const passwordError = await validateNewPassword(password, { email, name });
+  if (passwordError) return { error: passwordError };
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {

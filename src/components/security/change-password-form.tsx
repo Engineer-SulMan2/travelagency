@@ -49,13 +49,13 @@ export function ChangePasswordForm() {
 
         <div>
           <label className={labelClass}>New password</label>
-          <input type={inputType} name="newPassword" required minLength={6} className={fieldClass} autoComplete="new-password" />
+          <input type={inputType} name="newPassword" required minLength={8} className={fieldClass} autoComplete="new-password" />
           <p className="mt-1 text-xs text-slate-400">At least 6 characters.</p>
         </div>
 
         <div>
           <label className={labelClass}>Confirm new password</label>
-          <input type={inputType} name="confirmPassword" required minLength={6} className={fieldClass} autoComplete="new-password" />
+          <input type={inputType} name="confirmPassword" required minLength={8} className={fieldClass} autoComplete="new-password" />
         </div>
 
         {state.error && <p className="text-sm text-red-600">{state.error}</p>}

@@ -6,6 +6,9 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { sendPasswordResetEmail } from "@/lib/email";
 import { rateLimit, getClientIp, tooManyMessage } from "@/lib/rate-limit";
+import { verifyCaptcha } from "@/lib/turnstile";
+import { validateNewPassword } from "@/lib/password-policy";
+import { notifyAccountChange } from "@/lib/security-alerts";
 
 export type ForgotPasswordState = { error?: string; success?: boolean; resetLink?: string };
 
@@ -23,6 +26,9 @@ export async function requestPasswordReset(
   const ip = await getClientIp();
   const byIp = await rateLimit(`reset:ip:${ip}`, 5, 3600);
   if (!byIp.ok) return { error: tooManyMessage(byIp) };
+
+  const captchaError = await verifyCaptcha(formData.get("cf-turnstile-response"), ip);
+  if (captchaError) return { error: captchaError };
   const byEmail = await rateLimit(`reset:email:${parsed.data.email.toLowerCase()}`, 3, 3600);
   if (!byEmail.ok) return { error: tooManyMessage(byEmail) };
 
@@ -57,7 +63,7 @@ export async function requestPasswordReset(
 
 const resetSchema = z.object({
   token: z.string().min(1),
-  password: z.string().min(6, "Password must be at least 6 characters"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
 });
 
 export type ResetPasswordState = { error?: string; success?: boolean };
@@ -85,6 +91,13 @@ export async function resetPassword(
     return { error: "This reset link is invalid or has expired. Request a new one." };
   }
 
+  const resetUser = await prisma.user.findUnique({
+    where: { id: resetToken.userId },
+    select: { email: true, name: true },
+  });
+  const passwordError = await validateNewPassword(password, resetUser ?? undefined);
+  if (passwordError) return { error: passwordError };
+
   const hashedPassword = await bcrypt.hash(password, 10);
 
   await prisma.$transaction([
@@ -94,6 +107,12 @@ export async function resetPassword(
     prisma.activeSession.updateMany({ where: { userId: resetToken.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
     prisma.trustedDevice.deleteMany({ where: { userId: resetToken.userId } }),
   ]);
+
+  await notifyAccountChange(
+    resetToken.userId,
+    "Your password was reset",
+    "Your account password was just reset using the 'Forgot password' link. All devices were signed out."
+  );
 
   return { success: true };
 }

@@ -1,3 +1,4 @@
+import { decryptField } from "@/lib/field-crypto";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -140,7 +141,7 @@ export default async function SubAgentPerformancePage({ params }: { params: Prom
             id: d.id,
             name: d.name,
             fileType: d.fileType,
-            fileData: d.fileData,
+            fileData: decryptField(d.fileData),
             createdAt: d.createdAt.toISOString(),
           }))}
         />

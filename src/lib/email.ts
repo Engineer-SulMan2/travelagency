@@ -61,3 +61,20 @@ export async function sendNewLoginEmail(to: string, device: string, ip: string) 
     </div>`
   );
 }
+
+function escapeHtml(s: string) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// Generic "something security-related happened" email.
+export async function sendSecurityAlertEmail(to: string, title: string, message: string) {
+  return send(
+    to,
+    `Security alert: ${title}`,
+    `<div style="font-family: -apple-system, sans-serif; max-width: 440px; margin: 0 auto; padding: 24px;">
+      <p style="font-size: 15px; font-weight: 600; color: #0f172a; margin: 0 0 12px;">${escapeHtml(title)}</p>
+      <p style="font-size: 14px; color: #475569; margin: 0 0 16px;">${escapeHtml(message)}</p>
+      <p style="font-size: 13px; color: #94a3b8;">If you don't recognise this, change your password right away and sign out other devices from the Security page.</p>
+    </div>`
+  );
+}

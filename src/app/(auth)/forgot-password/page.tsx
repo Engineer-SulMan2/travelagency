@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import Link from "next/link";
 import { KeyRound, ArrowLeft } from "lucide-react";
 import { requestPasswordReset, type ForgotPasswordState } from "@/lib/actions/password-reset";
+import { TurnstileWidget } from "@/components/security/turnstile-widget";
 
 const initialState: ForgotPasswordState = {};
 
@@ -60,6 +61,8 @@ export default function ForgotPasswordPage() {
                     placeholder="you@agency.com"
                   />
                 </div>
+
+                <TurnstileWidget resetOn={state} />
 
                 {state.error && <p className="text-sm text-red-600">{state.error}</p>}
 

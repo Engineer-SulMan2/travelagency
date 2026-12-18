@@ -7,6 +7,7 @@ import { recordWalletTransaction } from "@/lib/wallet";
 import { logActivity } from "@/lib/activity-log";
 import { Role } from "@prisma/client";
 import type { ProductType } from "@/types/booking-summary";
+import { hasAdminPermission } from "@/lib/permission-check";
 
 const ADMIN_ROLES = [Role.SUPER_ADMIN, Role.AGENCY_ADMIN];
 
@@ -17,6 +18,7 @@ async function requireAdmin() {
   if (!session) return null;
   const admin = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!admin || !(ADMIN_ROLES as Role[]).includes(admin.role)) return null;
+  if (!(await hasAdminPermission(admin.id, "APPROVALS"))) return null;
   return admin;
 }
 

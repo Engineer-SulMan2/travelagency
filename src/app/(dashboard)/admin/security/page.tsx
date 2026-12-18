@@ -5,6 +5,7 @@ import { SecurityPanel } from "@/components/security/security-panel";
 import { TeamSecurityPanel } from "@/components/security/team-security-panel";
 import { ActiveSessions } from "@/components/security/active-sessions";
 import { IpAllowlist } from "@/components/security/ip-allowlist";
+import { getAdminPermissions } from "@/lib/permission-check";
 
 export default async function AdminSecurityPage({
   searchParams,
@@ -14,6 +15,10 @@ export default async function AdminSecurityPage({
   const { setup2fa } = await searchParams;
   const session = await auth();
   const isSuperAdmin = session?.user.role === "SUPER_ADMIN";
+  // Staff (restricted admins) only manage their own account here.
+  const perms = session ? await getAdminPermissions(session.user.id) : [];
+  const isFull = perms === null;
+  const canSeeTeam = isFull || (perms?.includes("SUB_AGENTS") ?? false);
 
   return (
     <div>
@@ -38,12 +43,12 @@ export default async function AdminSecurityPage({
       <div className="mb-4">
         <SecurityPanel />
       </div>
-      {session?.user.role === "AGENCY_ADMIN" && (
+      {session?.user.role === "AGENCY_ADMIN" && isFull && (
         <div className="mb-4">
           <IpAllowlist />
         </div>
       )}
-      {!isSuperAdmin && <TeamSecurityPanel />}
+      {!isSuperAdmin && canSeeTeam && <TeamSecurityPanel />}
     </div>
   );
 }

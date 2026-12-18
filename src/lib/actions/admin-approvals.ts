@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Role, UserStatus } from "@prisma/client";
+import { isFullAdmin } from "@/lib/permission-check";
 
 export type AdminApprovalState = { error?: string; success?: boolean };
 
@@ -14,6 +15,7 @@ async function requireActiveAgencyAdmin() {
   if (!session || session.user.role !== Role.AGENCY_ADMIN) return null;
   const admin = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!admin || admin.status !== UserStatus.ACTIVE) return null;
+  if (!(await isFullAdmin(admin.id))) return null;
   return admin;
 }
 

@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-log";
 import { Role } from "@prisma/client";
 import { EXPENSE_CATEGORIES } from "@/lib/expense-categories";
+import { hasAdminPermission } from "@/lib/permission-check";
 
 const ADMIN_ROLES = [Role.SUPER_ADMIN, Role.AGENCY_ADMIN];
 
@@ -23,7 +24,8 @@ async function admin() {
   const session = await auth();
   if (!session) return null;
   const user = await prisma.user.findUnique({ where: { id: session.user.id } });
-  return user && (ADMIN_ROLES as Role[]).includes(user.role) ? user : null;
+  if (!user || !(ADMIN_ROLES as Role[]).includes(user.role)) return null;
+  return (await hasAdminPermission(user.id, "ACCOUNTS")) ? user : null;
 }
 
 export async function addExpense(_prev: ExpenseState, formData: FormData): Promise<ExpenseState> {

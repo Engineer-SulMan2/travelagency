@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Role } from "@prisma/client";
+import { hasAdminPermission } from "@/lib/permission-check";
 
 export type TierActionState = {
   error?: string;
@@ -89,6 +90,7 @@ export async function addCommissionTier(
   ) {
     return { error: "Only agency admins can manage commission tiers" };
   }
+  if (!(await hasAdminPermission(currentUser.id, "MARKUP"))) return { error: "You don't have permission to do this" };
 
   const label = String(formData.get("label") || "").trim();
   const minRevenue = Number(formData.get("minRevenue"));
@@ -133,6 +135,7 @@ export async function deleteCommissionTier(id: string) {
   ) {
     return;
   }
+  if (!(await hasAdminPermission(currentUser.id, "MARKUP"))) return;
 
   // Make sure the tier belongs to this agency
   const tier = await prisma.commissionTier.findFirst({
@@ -159,6 +162,7 @@ export async function toggleCommissionTiers() {
   ) {
     return;
   }
+  if (!(await hasAdminPermission(currentUser.id, "MARKUP"))) return;
 
   const agency = await prisma.agency.findUnique({
     where: { id: currentUser.agencyId },

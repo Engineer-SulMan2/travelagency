@@ -6,8 +6,10 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { recordWalletTransaction } from "@/lib/wallet";
 import { logActivity } from "@/lib/activity-log";
+import { alertAgencyAdmins, largeAmountThreshold } from "@/lib/security-alerts";
 import { checkPassword } from "@/lib/reauth";
 import { Role } from "@prisma/client";
+import { hasAdminPermission } from "@/lib/permission-check";
 
 export type PayoutState = { error?: string; success?: boolean };
 
@@ -27,6 +29,7 @@ export async function createPayoutBatch(
 
   const admin = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!admin?.agencyId) return { error: "No agency associated with this account" };
+  if (!(await hasAdminPermission(admin.id, "WALLET"))) return { error: "You don't have permission to do this" };
 
   const pwError = await checkPassword(admin.id, formData.get("confirmPassword"));
   if (pwError) return { error: pwError };
@@ -103,6 +106,15 @@ export async function createPayoutBatch(
       description: `${admin.name} created a payout batch settling PKR ${totalAmount.toLocaleString("en-PK")} across ${payable.length} sub-agent(s)`,
     });
   });
+
+  if (totalAmount >= largeAmountThreshold()) {
+    await alertAgencyAdmins({
+      agencyId: admin.agencyId,
+      title: "Large payout batch",
+      message: `${admin.name} created a payout batch of PKR ${totalAmount.toLocaleString("en-PK")} for ${payable.length} sub-agent(s) (${parsed.data.periodStart} to ${parsed.data.periodEnd}).`,
+      link: "/admin/payouts",
+    });
+  }
 
   revalidatePath("/admin/payouts");
   revalidatePath("/admin/activity");

@@ -7,9 +7,11 @@ import { prisma } from "@/lib/prisma";
 import { processMockPayment } from "@/lib/mock-payment-gateway";
 import { recordWalletTransaction } from "@/lib/wallet";
 import { logActivity } from "@/lib/activity-log";
+import { alertAgencyAdmins, largeAmountThreshold } from "@/lib/security-alerts";
 import { isSafepayConfigured, createTopupCheckoutUrl } from "@/lib/safepay";
 import { checkPassword } from "@/lib/reauth";
 import { Role } from "@prisma/client";
+import { hasAdminPermission } from "@/lib/permission-check";
 
 export type WalletActionState = { error?: string; success?: boolean; message?: string; redirectUrl?: string };
 
@@ -93,6 +95,7 @@ export async function adjustWallet(
 
   const admin = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!admin) return { error: "Not authorized" };
+  if (!(await hasAdminPermission(admin.id, "WALLET"))) return { error: "You don't have permission to do this" };
 
   const pwError = await checkPassword(admin.id, formData.get("confirmPassword"));
   if (pwError) return { error: pwError };
@@ -153,6 +156,15 @@ export async function adjustWallet(
       },
     });
   });
+
+  if (amount >= largeAmountThreshold()) {
+    await alertAgencyAdmins({
+      agencyId: admin.agencyId,
+      title: "Large wallet adjustment",
+      message: `${admin.name} ${direction === "CREDIT" ? "credited" : "debited"} PKR ${amount.toLocaleString("en-PK")} ${direction === "CREDIT" ? "to" : "from"} ${target.name}'s wallet. Reason: ${note}`,
+      link: "/admin/activity",
+    });
+  }
 
   revalidatePath("/admin/wallet");
   revalidatePath("/admin/activity");

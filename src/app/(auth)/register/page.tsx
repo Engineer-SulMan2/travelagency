@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { PlaneTakeoff, Building2, User, Mail, Lock } from "lucide-react";
 import { registerAgency, type RegisterState } from "@/lib/actions/register";
+import { TurnstileWidget } from "@/components/security/turnstile-widget";
 
 const initialState: RegisterState = {};
 
@@ -69,12 +70,14 @@ export default function RegisterPage() {
                   name="password"
                   type="password"
                   required
-                  minLength={6}
+                  minLength={8}
                   className={fieldClass}
                   placeholder="••••••••"
                 />
               </div>
             </div>
+
+            <TurnstileWidget resetOn={state} />
 
             {state.error && <p className="text-sm text-red-600">{state.error}</p>}
 

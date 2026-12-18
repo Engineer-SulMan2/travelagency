@@ -3,6 +3,7 @@
 import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
+import { encryptField, decryptField } from "@/lib/field-crypto";
 import { prisma } from "@/lib/prisma";
 import { Role, type ProductType } from "@prisma/client";
 import { headers } from "next/headers";
@@ -185,7 +186,7 @@ export async function getPortalDocuments(type: ProductType, bookingId: string): 
     id: d.id,
     name: d.name,
     fileType: d.fileType,
-    fileData: d.fileData,
+    fileData: decryptField(d.fileData),
     createdAt: d.createdAt.toISOString(),
   }));
 }
@@ -244,7 +245,7 @@ export async function uploadPortalDocument(
         linkId: link.id,
         name: cleanName,
         fileType: check.mime,
-        fileData,
+        fileData: encryptField(fileData),
       },
     });
     if (owner) {

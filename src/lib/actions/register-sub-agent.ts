@@ -6,12 +6,14 @@ import { prisma } from "@/lib/prisma";
 import { Role, UserStatus } from "@prisma/client";
 import { logActivity } from "@/lib/activity-log";
 import { rateLimit, getClientIp, tooManyMessage } from "@/lib/rate-limit";
+import { verifyCaptcha } from "@/lib/turnstile";
+import { validateNewPassword } from "@/lib/password-policy";
 
 const schema = z.object({
   agencyId: z.string().min(1, "Please select an agency"),
   name: z.string().min(2, "Name is too short"),
   email: z.string().email("Invalid email"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
 });
 
 export type RegisterSubAgentState = { error?: string; success?: boolean };
@@ -20,8 +22,12 @@ export async function registerSubAgent(
   _prevState: RegisterSubAgentState,
   formData: FormData
 ): Promise<RegisterSubAgentState> {
-  const limited = await rateLimit(`register-agent:ip:${await getClientIp()}`, 5, 3600);
+  const ip = await getClientIp();
+  const limited = await rateLimit(`register-agent:ip:${ip}`, 5, 3600);
   if (!limited.ok) return { error: tooManyMessage(limited) };
+
+  const captchaError = await verifyCaptcha(formData.get("cf-turnstile-response"), ip);
+  if (captchaError) return { error: captchaError };
 
   const parsed = schema.safeParse({
     agencyId: formData.get("agencyId"),
@@ -35,6 +41,9 @@ export async function registerSubAgent(
   }
 
   const { agencyId, name, email, password } = parsed.data;
+
+  const passwordError = await validateNewPassword(password, { email, name });
+  if (passwordError) return { error: passwordError };
 
   const [existing, agency] = await Promise.all([
     prisma.user.findUnique({ where: { email } }),

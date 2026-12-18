@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PlaneTakeoff, User, Mail, Lock, Building2, CheckCircle2 } from "lucide-react";
 import { registerSubAgent, type RegisterSubAgentState } from "@/lib/actions/register-sub-agent";
+import { TurnstileWidget } from "@/components/security/turnstile-widget";
 
 const initialState: RegisterSubAgentState = {};
 
@@ -93,14 +94,16 @@ export function RegisterAgentForm({ agencies }: { agencies: { id: string; name: 
                       name="password"
                       type="password"
                       required
-                      minLength={6}
+                      minLength={8}
                       className={fieldClass}
                       placeholder="••••••••"
                     />
                   </div>
                 </div>
 
-                {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+                <TurnstileWidget resetOn={state} />
+
+            {state.error && <p className="text-sm text-red-600">{state.error}</p>}
 
                 <button
                   type="submit"

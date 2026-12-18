@@ -4,6 +4,7 @@ import { blindIndex } from "@/lib/field-crypto";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Role } from "@prisma/client";
+import { getAdminPermissions } from "@/lib/permission-check";
 
 export type GlobalSearchResult = {
   bookings: { id: string; type: string; bookingRef: string; title: string; href: string }[];
@@ -24,6 +25,9 @@ export async function globalSearch(query: string): Promise<GlobalSearchResult> {
   if (!user) return EMPTY;
 
   const isAdmin = ([Role.SUPER_ADMIN, Role.AGENCY_ADMIN] as Role[]).includes(user.role);
+  // Staff (restricted admins) only see result types they have access to.
+  const perms = isAdmin ? await getAdminPermissions(user.id) : null;
+  const may = (key: string) => perms === null || perms.includes(key);
   const bookingWhere = isAdmin ? { agencyId: user.agencyId } : { userId: user.id };
   const customerWhere = isAdmin ? { agencyId: user.agencyId } : { createdById: user.id };
   const customersHref = isAdmin ? "/admin/customers" : "/agent/customers";
@@ -128,8 +132,12 @@ export async function globalSearch(query: string): Promise<GlobalSearchResult> {
   ];
 
   return {
-    bookings,
-    customers: customers.map((c) => ({ id: c.id, fullName: c.fullName, phone: c.phone, href: customersHref })),
-    subAgents: subAgents.map((a) => ({ id: a.id, name: a.name, email: a.email, href: "/admin/sub-agents" })),
+    bookings: may("BOOKINGS") ? bookings : [],
+    customers: may("CUSTOMERS")
+      ? customers.map((c) => ({ id: c.id, fullName: c.fullName, phone: c.phone, href: customersHref }))
+      : [],
+    subAgents: may("SUB_AGENTS")
+      ? subAgents.map((a) => ({ id: a.id, name: a.name, email: a.email, href: "/admin/sub-agents" }))
+      : [],
   };
 }

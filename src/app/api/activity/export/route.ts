@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Role } from "@prisma/client";
 import { buildActivityWhere } from "@/lib/activity-query";
+import { hasAdminPermission } from "@/lib/permission-check";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,9 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Not authorized" }, { status: 403 });
   }
   const admin = await prisma.user.findUnique({ where: { id: session.user.id } });
-  if (!admin) return NextResponse.json({ error: "Not authorized" }, { status: 403 });
+  if (!admin || !(await hasAdminPermission(admin.id, "ACTIVITY"))) {
+    return NextResponse.json({ error: "Not authorized" }, { status: 403 });
+  }
 
   const url = new URL(req.url);
   const where = buildActivityWhere(admin.agencyId, Object.fromEntries(url.searchParams));

@@ -5,11 +5,14 @@ import { encryptField, blindIndex, isEncrypted } from "@/lib/field-crypto";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-// ONE-TIME migration: encrypts passport numbers that were saved as plain
-// text before DATA_ENCRYPTION_KEY existed. Safe to run repeatedly — rows that
+// ONE-TIME migration: encrypts passport numbers AND uploaded document files
+// (passport scans etc.) that were saved as plain text before
+// DATA_ENCRYPTION_KEY existed. Safe to run repeatedly — rows that
 // are already encrypted are skipped. Call it until "remaining" is 0:
 //   curl -H "Authorization: Bearer $CRON_SECRET" https://thegmtportal.com/api/admin/encrypt-existing
 const BATCH = 200;
+// Document files are big (up to ~3MB each), so far fewer per call.
+const DOC_BATCH = 15;
 
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
@@ -53,15 +56,33 @@ export async function GET(req: Request) {
     visas++;
   }
 
-  const [rc, rp, rv] = await Promise.all([
+  const plainDoc = { NOT: { fileData: { startsWith: "enc:v1:" } } };
+  let portalDocs = 0;
+  let agentDocs = 0;
+
+  const pds = await prisma.portalDocument.findMany({ where: plainDoc, take: DOC_BATCH, select: { id: true, fileData: true } });
+  for (const d of pds) {
+    await prisma.portalDocument.update({ where: { id: d.id }, data: { fileData: encryptField(d.fileData) as string } });
+    portalDocs++;
+  }
+  const sds = await prisma.subAgentDocument.findMany({ where: plainDoc, take: DOC_BATCH, select: { id: true, fileData: true } });
+  for (const d of sds) {
+    await prisma.subAgentDocument.update({ where: { id: d.id }, data: { fileData: encryptField(d.fileData) as string } });
+    agentDocs++;
+  }
+
+  const [rc, rp, rv, rpd, rsd] = await Promise.all([
     prisma.customer.count({ where: plainOptional }),
     prisma.passenger.count({ where: plainOptional }),
     prisma.visaBooking.count({ where: plainRequired }),
+    prisma.portalDocument.count({ where: plainDoc }),
+    prisma.subAgentDocument.count({ where: plainDoc }),
   ]);
+  const remaining = rc + rp + rv + rpd + rsd;
 
   return NextResponse.json({
-    encrypted: { customers, passengers, visas },
-    remaining: rc + rp + rv,
-    note: rc + rp + rv > 0 ? "Run again until remaining is 0" : "Done",
+    encrypted: { customers, passengers, visas, portalDocs, agentDocs },
+    remaining,
+    note: remaining > 0 ? "Run again until remaining is 0" : "Done",
   });
 }

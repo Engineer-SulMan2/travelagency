@@ -6,6 +6,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-log";
 import { Role } from "@prisma/client";
+import { hasAdminPermission } from "@/lib/permission-check";
 
 export type BranchState = { error?: string; success?: boolean };
 
@@ -13,7 +14,8 @@ async function admin() {
   const session = await auth();
   if (!session) return null;
   const user = await prisma.user.findUnique({ where: { id: session.user.id } });
-  return user && ([Role.SUPER_ADMIN, Role.AGENCY_ADMIN] as Role[]).includes(user.role) ? user : null;
+  if (!user || !([Role.SUPER_ADMIN, Role.AGENCY_ADMIN] as Role[]).includes(user.role)) return null;
+  return (await hasAdminPermission(user.id, "BRANCHES")) ? user : null;
 }
 
 const schema = z.object({

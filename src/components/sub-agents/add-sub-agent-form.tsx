@@ -66,9 +66,9 @@ export function AddSubAgentForm({ defaultMarkupPct }: { defaultMarkupPct: number
             name="password"
             type="text"
             required
-            minLength={6}
+            minLength={8}
             className={fieldClass}
-            placeholder="Min 6 characters"
+            placeholder="Min 8 characters"
           />
         </div>
 

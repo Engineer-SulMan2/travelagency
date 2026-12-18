@@ -5,13 +5,15 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-log";
+import { validateNewPassword } from "@/lib/password-policy";
+import { notifyAccountChange } from "@/lib/security-alerts";
 
 export type ChangePasswordState = { error?: string; success?: boolean };
 
 const schema = z
   .object({
     currentPassword: z.string().min(1, "Enter your current password"),
-    newPassword: z.string().min(6, "New password must be at least 6 characters"),
+    newPassword: z.string().min(8, "New password must be at least 8 characters"),
     confirmPassword: z.string().min(1, "Confirm your new password"),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {
@@ -48,6 +50,9 @@ export async function changePassword(
     return { error: "New password must be different from your current password" };
   }
 
+  const passwordError = await validateNewPassword(parsed.data.newPassword, { email: user.email, name: user.name });
+  if (passwordError) return { error: passwordError };
+
   const hashed = await bcrypt.hash(parsed.data.newPassword, 10);
   await prisma.user.update({ where: { id: user.id }, data: { password: hashed } });
 
@@ -64,6 +69,7 @@ export async function changePassword(
     action: "PASSWORD_CHANGED",
     description: `${user.name} changed their password`,
   });
+  await notifyAccountChange(user.id, "Your password was changed", "Your account password was just changed. All your other devices were signed out.");
 
   return { success: true };
 }

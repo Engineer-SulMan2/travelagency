@@ -184,6 +184,13 @@ model User {
   totpSecret  String?
   totpEnabled Boolean @default(false)
 
+  // Limited admin access ("staff"). A normal Agency Admin has full access
+  // (restrictedAdmin = false). When true, the person is an AGENCY_ADMIN account
+  // that can only use the sections listed in `permissions`
+  // (keys are defined in src/lib/permissions.ts).
+  restrictedAdmin Boolean  @default(false)
+  permissions     String[] @default([])
+
   accounts         Account[]
   sessions         Session[]
   bookings         Booking[]

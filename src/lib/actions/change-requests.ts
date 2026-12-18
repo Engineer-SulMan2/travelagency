@@ -7,6 +7,7 @@ import { logActivity } from "@/lib/activity-log";
 import { Role, type ProductType, type ChangeKind } from "@prisma/client";
 import { AMENDMENT_FEE } from "@/lib/amendment-fee";
 import { cancelBooking } from "@/lib/actions/cancel-booking";
+import { hasAdminPermission } from "@/lib/permission-check";
 import {
   amendFlightBooking,
   amendHotelBooking,
@@ -183,6 +184,7 @@ export async function getMyChangeRequests(): Promise<ChangeRequestRow[]> {
 export async function getAgencyChangeRequests(): Promise<ChangeRequestRow[]> {
   const user = await me();
   if (!user || !(ADMIN_ROLES as Role[]).includes(user.role)) return [];
+  if (!(await hasAdminPermission(user.id, "APPROVALS"))) return [];
   const rows = await prisma.changeRequest.findMany({
     where: { agencyId: user.agencyId },
     orderBy: [{ status: "asc" }, { createdAt: "desc" }],
@@ -207,6 +209,7 @@ export async function decideChangeRequest(
 ): Promise<RequestState> {
   const admin = await me();
   if (!admin || !(ADMIN_ROLES as Role[]).includes(admin.role)) return { error: "Not authorized" };
+  if (!(await hasAdminPermission(admin.id, "APPROVALS"))) return { error: "Not authorized" };
 
   const req = await prisma.changeRequest.findUnique({ where: { id } });
   if (!req || req.agencyId !== admin.agencyId) return { error: "Request not found" };

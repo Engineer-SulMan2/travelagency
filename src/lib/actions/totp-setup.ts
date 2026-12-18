@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { generateTotpSecret, getOtpauthUri, verifyTotpCode } from "@/lib/totp";
 import { rateLimit, tooManyMessage } from "@/lib/rate-limit";
 import { replaceBackupCodes, countBackupCodes } from "@/lib/backup-codes";
+import { notifyAccountChange } from "@/lib/security-alerts";
 
 // backupCodes is only present right after codes are generated — it's the
 // one and only time the plain codes are available.
@@ -71,6 +72,7 @@ export async function disableTotp(code: string): Promise<TotpActionState> {
     prisma.user.update({ where: { id: user.id }, data: { totpSecret: null, totpEnabled: false } }),
     prisma.backupCode.deleteMany({ where: { userId: user.id } }),
   ]);
+  await notifyAccountChange(user.id, "Two-factor authentication was turned off", "The authenticator app was removed from your account. Anyone with your password can now sign in with an emailed code only.");
 
   revalidatePath("/admin/security");
   revalidatePath("/agent/security");
@@ -91,6 +93,7 @@ export async function regenerateBackupCodes(code: string): Promise<TotpActionSta
   if (!verifyTotpCode(user.email, user.totpSecret, code)) return { error: "Incorrect code" };
 
   const backupCodes = await replaceBackupCodes(user.id);
+  await notifyAccountChange(user.id, "New 2FA backup codes were generated", "A new set of backup codes was created for your account. The old codes no longer work.");
   return { success: true, backupCodes };
 }
 

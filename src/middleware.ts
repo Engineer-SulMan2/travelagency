@@ -1,6 +1,7 @@
 import NextAuth from "next-auth";
 import { NextResponse } from "next/server";
 import { authConfig } from "@/lib/auth.config";
+import { canAccessPath } from "@/lib/permissions";
 
 // A separate, Prisma-free NextAuth instance just for middleware — it only
 // reads/verifies the JWT session cookie (no database access needed for
@@ -34,6 +35,16 @@ export default auth((req) => {
   // Sub-agent trying to reach admin-only area
   if (isAdminArea && !(ADMIN_ROLES as string[]).includes(role ?? "")) {
     return NextResponse.redirect(new URL("/agent", nextUrl));
+  }
+
+  // Restricted admins ("staff"): refuse writes (server actions are POSTs to the
+  // page URL) into sections they were not given. Plain page views are NOT
+  // redirected here - the admin layout shows a "no access" page instead, which
+  // avoids redirect loops. Fresh permissions are re-checked in the layout and
+  // in the sensitive actions themselves.
+  const perms = (req.auth?.user as { perms?: string[] | null } | undefined)?.perms;
+  if (isAdminArea && Array.isArray(perms) && req.method !== "GET" && !canAccessPath(perms, nextUrl.pathname)) {
+    return new NextResponse("You don't have access to this section.", { status: 403 });
   }
 
   // Let server layouts know the path (used to enforce 2FA for admins).

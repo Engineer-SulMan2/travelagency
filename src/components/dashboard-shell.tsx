@@ -29,12 +29,14 @@ import {
   ClipboardList,
   Bell,
   CalendarClock,
+  UserCog,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { GlobalSearch } from "@/components/search/global-search";
 import { InactivityTimeout } from "@/components/security/inactivity-timeout";
 import { KeyboardShortcuts } from "@/components/shortcuts/keyboard-shortcuts";
+import { canAccessPath } from "@/lib/permissions";
 
 type SubLink = { label: string; href: string };
 type NavEntry =
@@ -66,6 +68,7 @@ const BOOKINGS_CHILDREN_AGENT: SubLink[] = [
 const ADMIN_NAV: NavEntry[] = [
   { type: "link", label: "Dashboard", href: "/admin", icon: LayoutDashboard },
   { type: "link", label: "Sub-Agents", href: "/admin/sub-agents", icon: Users },
+  { type: "link", label: "Team", href: "/admin/team", icon: UserCog },
   { type: "link", label: "Customers", href: "/admin/customers", icon: Contact },
   { type: "link", label: "Inquiries", href: "/admin/inquiries", icon: ClipboardList },
   { type: "link", label: "Reminders", href: "/admin/reminders", icon: Bell },
@@ -302,23 +305,43 @@ function SidebarContent({
   );
 }
 
+// Hides sidebar entries a restricted admin ("staff") has no access to.
+function filterNav(nav: NavEntry[], perms: string[] | null | undefined): NavEntry[] {
+  if (!perms) return nav;
+  const out: NavEntry[] = [];
+  for (const entry of nav) {
+    if (entry.type === "link") {
+      if (canAccessPath(perms, entry.href)) out.push(entry);
+    } else {
+      const kids = entry.children.filter((c) => canAccessPath(perms, c.href));
+      if (kids.length > 0) out.push({ ...entry, children: kids });
+    }
+  }
+  return out;
+}
+
 export function DashboardShell({
   role,
   userName,
   avatarUrl,
   logoUrl,
+  permissions,
   children,
 }: {
   role: string;
   userName: string;
   avatarUrl?: string | null;
   logoUrl?: string | null;
+  // null/undefined = full access; an array = restricted admin (staff)
+  permissions?: string[] | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const isAdmin = role === "SUPER_ADMIN" || role === "AGENCY_ADMIN";
-  const nav: NavEntry[] =
-    role === "SUPER_ADMIN" ? SUPER_ADMIN_NAV : role === "AGENCY_ADMIN" ? ADMIN_NAV : AGENT_NAV;
+  const nav: NavEntry[] = filterNav(
+    role === "SUPER_ADMIN" ? SUPER_ADMIN_NAV : role === "AGENCY_ADMIN" ? ADMIN_NAV : AGENT_NAV,
+    permissions
+  );
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {

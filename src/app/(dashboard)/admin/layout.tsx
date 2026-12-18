@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { ipMatches } from "@/lib/ip-allowlist";
 import { getClientIp } from "@/lib/rate-limit";
+import { canAccessPath } from "@/lib/permissions";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
@@ -42,14 +43,30 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     ? await prisma.agency.findUnique({ where: { id: user.agencyId }, select: { logoUrl: true } })
     : null;
 
+  // Staff (restricted admins) only get the sections they were given. Read
+  // fresh from the database so a change of access applies immediately.
+  const perms: string[] | null = user?.role === "AGENCY_ADMIN" && user.restrictedAdmin ? user.permissions : null;
+  const currentPath = (await headers()).get("x-pathname") ?? "";
+  const allowed = canAccessPath(perms, currentPath);
+
   return (
     <DashboardShell
       role={session.user.role}
       userName={session.user.name ?? session.user.email ?? ""}
       avatarUrl={user?.image}
       logoUrl={agency?.logoUrl}
+      permissions={perms}
     >
-      {children}
+      {allowed ? (
+        children
+      ) : (
+        <div className="mx-auto max-w-md py-16 text-center">
+          <h1 className="mb-1 text-lg font-semibold text-slate-900">No access to this section</h1>
+          <p className="text-sm text-slate-500">
+            Your account doesn&apos;t include this part of the admin area. Ask your Agency Admin if you need it.
+          </p>
+        </div>
+      )}
     </DashboardShell>
   );
 }

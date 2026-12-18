@@ -1,3 +1,4 @@
+import { decryptField } from "@/lib/field-crypto";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -40,7 +41,7 @@ export default async function AgentSettingsPage() {
             id: d.id,
             name: d.name,
             fileType: d.fileType,
-            fileData: d.fileData,
+            fileData: decryptField(d.fileData),
             createdAt: d.createdAt.toISOString(),
           }))}
         />

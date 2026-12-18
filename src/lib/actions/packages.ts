@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Role } from "@prisma/client";
+import { hasAdminPermission } from "@/lib/permission-check";
 
 // Role[] type explicitly set kar di hai taake TypeScript type mismatch na de
 const ADMIN_ROLES: Role[] = [Role.SUPER_ADMIN, Role.AGENCY_ADMIN];
@@ -19,6 +20,7 @@ async function requireAgencyAdmin() {
   
   const admin = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!admin) throw new Error("Not authorized");
+  if (!(await hasAdminPermission(admin.id, "SETTINGS"))) throw new Error("Not authorized");
   return admin;
 }
 

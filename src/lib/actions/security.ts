@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { Role } from "@prisma/client";
 import { checkPassword } from "@/lib/reauth";
 import { logActivity } from "@/lib/activity-log";
+import { notifyAccountChange } from "@/lib/security-alerts";
+import { hasAdminPermission } from "@/lib/permission-check";
 
 export async function getMyLoginEvents() {
   const session = await auth();
@@ -121,7 +123,9 @@ export async function signOutAllMyDevices(): Promise<SecurityActionState> {
 async function requireAgencyAdmin() {
   const session = await auth();
   if (!session || !([Role.SUPER_ADMIN, Role.AGENCY_ADMIN] as Role[]).includes(session.user.role as Role)) return null;
-  return prisma.user.findUnique({ where: { id: session.user.id } });
+  const admin = await prisma.user.findUnique({ where: { id: session.user.id } });
+  if (!admin || !(await hasAdminPermission(admin.id, "SUB_AGENTS"))) return null;
+  return admin;
 }
 
 export async function getAgencyLoginEvents() {
@@ -256,6 +260,13 @@ export async function resetUserTotp(userId: string, password: string): Promise<S
     action: "USER_2FA_RESET",
     description: `Reset two-factor authentication for ${target.name} (${target.email})`,
   });
+
+  await notifyAccountChange(
+    userId,
+    "Your authenticator app was reset",
+    `${admin.name} reset your two-factor authentication.`,
+    { inApp: false } // the in-app notification was already created above
+  );
 
   revalidatePath("/admin/security");
   return { success: true };

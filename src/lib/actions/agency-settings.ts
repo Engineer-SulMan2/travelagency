@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-log";
 import { Role } from "@prisma/client";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
+import { hasAdminPermission } from "@/lib/permission-check";
 
 export type AgencySettingsState = { error?: string; success?: boolean };
 
@@ -35,6 +36,7 @@ export async function updateAgencySettings(
 
   const admin = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!admin?.agencyId) return { error: "No agency associated with this account" };
+  if (!(await hasAdminPermission(admin.id, "SETTINGS"))) return { error: "You don't have permission to do this" };
 
   const parsed = settingsSchema.safeParse({
     businessHours: formData.get("businessHours") || undefined,

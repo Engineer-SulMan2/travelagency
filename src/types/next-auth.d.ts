@@ -7,6 +7,8 @@ declare module "next-auth" {
       role: string;
       agencyId: string | null;
       parentId: string | null;
+      // null = full access; array = restricted admin (staff)
+      perms?: string[] | null;
     } & DefaultSession["user"];
   }
 
@@ -14,5 +16,6 @@ declare module "next-auth" {
     role: string;
     agencyId?: string | null;
     parentId?: string | null;
+    perms?: string[] | null;
   }
 }

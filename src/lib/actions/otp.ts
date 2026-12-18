@@ -16,6 +16,8 @@ import { ipMatches } from "@/lib/ip-allowlist";
 import { rateLimit, getClientIp, tooManyMessage } from "@/lib/rate-limit";
 import { issueLoginTicket } from "@/lib/login-ticket";
 import { consumeBackupCode } from "@/lib/backup-codes";
+import { verifyCaptcha } from "@/lib/turnstile";
+import { checkLoginBurst, notifyAccountChange } from "@/lib/security-alerts";
 
 export type OtpRequestResult = {
   success: boolean;
@@ -63,7 +65,11 @@ const FAILED_LOGIN_THRESHOLD = 3;
  * (otpCode) to be shown on screen — in production this would be sent via
  * SMS/email instead and NOT returned from this function.
  */
-export async function requestLoginOtp(email: string, password: string): Promise<OtpRequestResult> {
+export async function requestLoginOtp(
+  email: string,
+  password: string,
+  captchaToken?: string | null
+): Promise<OtpRequestResult> {
   const headersList = await headers();
   const userAgent = headersList.get("user-agent") ?? undefined;
 
@@ -74,10 +80,14 @@ export async function requestLoginOtp(email: string, password: string): Promise<
   const byEmail = await rateLimit(`login:email:${emailKey}`, 10, 600);
   if (!byEmail.ok) return { success: false, error: tooManyMessage(byEmail) };
 
+  const captchaError = await verifyCaptcha(captchaToken, ip);
+  if (captchaError) return { success: false, error: captchaError };
+
   const user = await prisma.user.findUnique({ where: { email } });
 
   if (!user || !user.password) {
     await prisma.loginEvent.create({ data: { email, success: false, userAgent, ip } });
+    await checkLoginBurst(ip);
     return { success: false, error: "Invalid email or password." };
   }
 
@@ -137,6 +147,7 @@ export async function requestLoginOtp(email: string, password: string): Promise<
   const isValid = await bcrypt.compare(password, user.password);
   if (!isValid) {
     await prisma.loginEvent.create({ data: { userId: user.id, email, success: false, userAgent, ip } });
+    await checkLoginBurst(ip);
 
     // Alert agency admins after repeated failures in a short window.
     const since = new Date(Date.now() - FAILED_LOGIN_WINDOW_MINUTES * 60 * 1000);
@@ -297,6 +308,16 @@ export async function verifyLoginOtp(
         link: user.role === "SUB_AGENT" ? "/agent/security" : "/admin/security",
       },
     });
+  }
+
+  if (backupCodeRemaining !== null) {
+    // Email too: a backup code being used is exactly what a hijacker would do.
+    await notifyAccountChange(
+      user.id,
+      "A backup code was used to sign in",
+      `A 2FA backup code was just used to sign in to your account. ${backupCodeRemaining} code${backupCodeRemaining === 1 ? "" : "s"} left.`,
+      { inApp: false }
+    );
   }
 
   // Also email the owner (in-app alerts are easy to miss).

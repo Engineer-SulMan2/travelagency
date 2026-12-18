@@ -106,6 +106,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           role: user.role,
           agencyId: user.agencyId,
           parentId: user.parentId,
+          perms: user.role === "AGENCY_ADMIN" && user.restrictedAdmin ? user.permissions : null,
         };
       },
     }),

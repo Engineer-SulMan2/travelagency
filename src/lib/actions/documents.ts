@@ -5,7 +5,9 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-log";
 import { validateDataUrl } from "@/lib/upload-validation";
+import { encryptField } from "@/lib/field-crypto";
 import { Role } from "@prisma/client";
+import { hasAdminPermission } from "@/lib/permission-check";
 
 export type DocumentActionState = { error?: string; success?: boolean };
 
@@ -16,7 +18,9 @@ async function requireAgencyAdmin() {
   if (!session || !([Role.SUPER_ADMIN, Role.AGENCY_ADMIN] as Role[]).includes(session.user.role as Role)) {
     return null;
   }
-  return prisma.user.findUnique({ where: { id: session.user.id } });
+  const admin = await prisma.user.findUnique({ where: { id: session.user.id } });
+  if (!admin || !(await hasAdminPermission(admin.id, "SUB_AGENTS"))) return null;
+  return admin;
 }
 
 export async function uploadSubAgentDocument(
@@ -47,7 +51,7 @@ export async function uploadSubAgentDocument(
         uploadedById: admin.id,
         name: name.trim(),
         fileType,
-        fileData,
+        fileData: encryptField(fileData),
       },
     });
 
@@ -104,7 +108,7 @@ export async function uploadMyDocument(
       uploadedById: user.id,
       name: name.trim(),
       fileType,
-      fileData,
+      fileData: encryptField(fileData),
     },
   });
 

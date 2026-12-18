@@ -6,6 +6,7 @@ import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { PlaneTakeoff, Mail, Lock, ShieldCheck, ArrowLeft } from "lucide-react";
 import { requestLoginOtp, verifyLoginOtp } from "@/lib/actions/otp";
+import { TurnstileWidget, turnstileEnabled } from "@/components/security/turnstile-widget";
 
 function LoginForm() {
   const router = useRouter();
@@ -20,6 +21,8 @@ function LoginForm() {
   const [otpMethod, setOtpMethod] = useState<"email" | "totp">("email");
   const [rememberDevice, setRememberDevice] = useState(false);
   const [useBackup, setUseBackup] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -41,10 +44,13 @@ function LoginForm() {
     setError(null);
     setLoading(true);
 
-    const result = await requestLoginOtp(email, password);
+    const result = await requestLoginOtp(email, password, captchaToken);
 
     if (!result.success) {
       setLoading(false);
+      // A CAPTCHA token only works once - get a fresh one for the next try.
+      setCaptchaToken(null);
+      setCaptchaReset((n) => n + 1);
       setError(result.error ?? "Invalid email or password.");
       return;
     }
@@ -138,11 +144,13 @@ function LoginForm() {
                 </div>
               </div>
 
+              <TurnstileWidget onToken={setCaptchaToken} resetOn={captchaReset} />
+
               {error && <p className="text-sm text-red-600">{error}</p>}
 
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || (turnstileEnabled && !captchaToken)}
                 className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-medium text-white shadow-sm shadow-indigo-200 transition hover:bg-indigo-700 disabled:opacity-50"
               >
                 {loading ? "Verifying..." : "Continue"}
