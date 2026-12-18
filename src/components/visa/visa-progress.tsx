@@ -1,5 +1,5 @@
 import { Check, X } from "lucide-react";
-import { VISA_STAGES, type VisaTimelineEntry } from "@/lib/visa-status";
+import { VISA_STAGES, type VisaTimelineEntry } from "@/lib/visa-stages";
 
 const MAIN_STEPS = VISA_STAGES.filter((s) => s.stage !== "REJECTED");
 

@@ -5,7 +5,8 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-log";
 import { Role, type VisaStage } from "@prisma/client";
-import { getVisaTimeline, stageLabel, VISA_STAGES, type VisaTimelineEntry } from "@/lib/visa-status";
+import { getVisaTimeline } from "@/lib/visa-status";
+import { stageLabel, VISA_STAGES, type VisaTimelineEntry } from "@/lib/visa-stages";
 
 const ADMIN_ROLES = [Role.SUPER_ADMIN, Role.AGENCY_ADMIN];
 

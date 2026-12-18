@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import {
   getNotificationPreferences,
   saveNotificationPreferences,
-  MUTABLE_TYPES,
 } from "@/lib/actions/notification-preferences";
+import { MUTABLE_TYPES } from "@/lib/notification-types";
 
 export function NotificationPreferences() {
   const [muted, setMuted] = useState<Set<string> | null>(null);

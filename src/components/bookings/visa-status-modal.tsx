@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { getVisaStatus, updateVisaStage } from "@/lib/actions/visa-status";
-import { VISA_STAGES, type VisaTimelineEntry } from "@/lib/visa-status";
+import { VISA_STAGES, type VisaTimelineEntry } from "@/lib/visa-stages";
 import { VisaProgress } from "@/components/visa/visa-progress";
 import type { BookingSummary } from "@/types/booking-summary";
 import type { VisaStage } from "@prisma/client";

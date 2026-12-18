@@ -1,19 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import type { VisaStage } from "@prisma/client";
+import type { VisaTimelineEntry } from "@/lib/visa-stages";
 
-export const VISA_STAGES: { stage: VisaStage; label: string }[] = [
-  { stage: "SUBMITTED", label: "Application submitted" },
-  { stage: "DOCUMENTS_RECEIVED", label: "Documents received" },
-  { stage: "PROCESSING", label: "Processing" },
-  { stage: "APPROVED", label: "Approved" },
-  { stage: "REJECTED", label: "Rejected" },
-];
-
-export function stageLabel(stage: string) {
-  return VISA_STAGES.find((s) => s.stage === stage)?.label ?? stage;
-}
-
-export type VisaTimelineEntry = { stage: VisaStage; note: string | null; createdAt: string };
+// Server-only (imports the database). Client components must use
+// "@/lib/visa-stages" instead.
 
 // No authorization here: callers (dashboard actions, the customer portal)
 // have already checked who may see this booking.
