@@ -20,15 +20,16 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Set DATA_ENCRYPTION_KEY first" }, { status: 400 });
   }
 
-  const plain = (field: "passportNumber") => ({
-    AND: [{ [field]: { not: null } }, { NOT: { [field]: { startsWith: "enc:v1:" } } }],
-  });
+  // Rows whose passport is still plain text. Customer/Passenger passports are
+  // optional (nullable); the visa one is required, so it has no null check.
+  const plainOptional = { AND: [{ passportNumber: { not: null } }, { NOT: { passportNumber: { startsWith: "enc:v1:" } } }] };
+  const plainRequired = { NOT: { passportNumber: { startsWith: "enc:v1:" } } };
 
   let customers = 0;
   let passengers = 0;
   let visas = 0;
 
-  const cs = await prisma.customer.findMany({ where: plain("passportNumber"), take: BATCH, select: { id: true, passportNumber: true } });
+  const cs = await prisma.customer.findMany({ where: plainOptional, take: BATCH, select: { id: true, passportNumber: true } });
   for (const c of cs) {
     if (!c.passportNumber || isEncrypted(c.passportNumber)) continue;
     await prisma.customer.update({
@@ -38,14 +39,14 @@ export async function GET(req: Request) {
     customers++;
   }
 
-  const ps = await prisma.passenger.findMany({ where: plain("passportNumber"), take: BATCH, select: { id: true, passportNumber: true } });
+  const ps = await prisma.passenger.findMany({ where: plainOptional, take: BATCH, select: { id: true, passportNumber: true } });
   for (const p of ps) {
     if (!p.passportNumber || isEncrypted(p.passportNumber)) continue;
     await prisma.passenger.update({ where: { id: p.id }, data: { passportNumber: encryptField(p.passportNumber) } });
     passengers++;
   }
 
-  const vs = await prisma.visaBooking.findMany({ where: plain("passportNumber"), take: BATCH, select: { id: true, passportNumber: true } });
+  const vs = await prisma.visaBooking.findMany({ where: plainRequired, take: BATCH, select: { id: true, passportNumber: true } });
   for (const v of vs) {
     if (!v.passportNumber || isEncrypted(v.passportNumber)) continue;
     await prisma.visaBooking.update({ where: { id: v.id }, data: { passportNumber: encryptField(v.passportNumber) as string } });
@@ -53,9 +54,9 @@ export async function GET(req: Request) {
   }
 
   const [rc, rp, rv] = await Promise.all([
-    prisma.customer.count({ where: plain("passportNumber") }),
-    prisma.passenger.count({ where: plain("passportNumber") }),
-    prisma.visaBooking.count({ where: plain("passportNumber") }),
+    prisma.customer.count({ where: plainOptional }),
+    prisma.passenger.count({ where: plainOptional }),
+    prisma.visaBooking.count({ where: plainRequired }),
   ]);
 
   return NextResponse.json({
