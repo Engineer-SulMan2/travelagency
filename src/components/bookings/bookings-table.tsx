@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Share2, FileText, XCircle, CalendarClock, Download, FileSpreadsheet, Search, X, Ticket, Building2, MessageSquare, Printer, UserRound } from "lucide-react";
+import { ListChecks, Share2, FileText, XCircle, CalendarClock, Download, FileSpreadsheet, Search, X, Ticket, Building2, MessageSquare, Printer, UserRound } from "lucide-react";
 import { cancelBooking } from "@/lib/actions/cancel-booking";
 import { cn } from "@/lib/utils";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -11,6 +11,8 @@ import { AmendBookingModal } from "@/components/bookings/amend-booking-modal";
 import { BookingNotesModal } from "@/components/bookings/booking-notes-modal";
 import { CancelBookingModal } from "@/components/bookings/cancel-booking-modal";
 import { SharePortalModal } from "@/components/bookings/share-portal-modal";
+import { RequestChangeModal } from "@/components/bookings/request-change-modal";
+import { VisaStatusModal } from "@/components/bookings/visa-status-modal";
 import { downloadCsv } from "@/lib/csv-export";
 import { downloadXlsx } from "@/lib/xlsx-export";
 import { formatCurrency } from "@/lib/currency";
@@ -66,6 +68,11 @@ export function BookingsTable({
   const [searchQuery, setSearchQuery] = useState("");
   const [cancelTarget, setCancelTarget] = useState<BookingSummary | null>(null);
   const [shareTarget, setShareTarget] = useState<BookingSummary | null>(null);
+  const [visaTarget, setVisaTarget] = useState<BookingSummary | null>(null);
+  const [requestTarget, setRequestTarget] = useState<{ booking: BookingSummary; kind: "AMEND" | "CANCEL" } | null>(null);
+  // The admin view shows "Booked by"; sub-agents don't, and they must send
+  // a request instead of amending/cancelling directly.
+  const requestMode = !showBookedBy;
   const [amendingBooking, setAmendingBooking] = useState<BookingSummary | null>(null);
   const [notesBooking, setNotesBooking] = useState<BookingSummary | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -262,6 +269,7 @@ export function BookingsTable({
           >
             <Printer className="h-3.5 w-3.5" /> Export Invoices
           </button>
+          {!requestMode && (
           <button
             onClick={handleBulkCancel}
             disabled={bulkCancelling}
@@ -270,6 +278,7 @@ export function BookingsTable({
             <XCircle className="h-3.5 w-3.5" />
             {bulkCancelling ? "Cancelling..." : "Cancel selected"}
           </button>
+          )}
           <button
             onClick={clearSelection}
             className="ml-auto flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700"
@@ -358,6 +367,14 @@ export function BookingsTable({
                         >
                           <UserRound className="h-3.5 w-3.5" /> Trip Summary
                         </Link>
+                        {b.type === "VISA" && b.status !== "CANCELLED" && (
+                          <button
+                            onClick={() => setVisaTarget(b)}
+                            className="flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-600 transition hover:bg-rose-50"
+                          >
+                            <ListChecks className="h-3.5 w-3.5" /> Visa status
+                          </button>
+                        )}
                         <button
                           onClick={() => setShareTarget(b)}
                           className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100"
@@ -392,19 +409,19 @@ export function BookingsTable({
                         </button>
                         {b.status === "CONFIRMED" && (
                           <button
-                            onClick={() => setAmendingBooking(b)}
+                            onClick={() => (requestMode ? setRequestTarget({ booking: b, kind: "AMEND" }) : setAmendingBooking(b))}
                             className="flex items-center gap-1 rounded-lg border border-indigo-200 px-3 py-1.5 text-xs font-medium text-indigo-600 transition hover:bg-indigo-50"
                           >
-                            <CalendarClock className="h-3.5 w-3.5" /> Amend
+                            <CalendarClock className="h-3.5 w-3.5" /> {requestMode ? "Request change" : "Amend"}
                           </button>
                         )}
                         {b.status !== "CANCELLED" && (
                           <button
-                            onClick={() => setCancelTarget(b)}
+                            onClick={() => (requestMode ? setRequestTarget({ booking: b, kind: "CANCEL" }) : setCancelTarget(b))}
                             className="flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-50 disabled:opacity-40"
                           >
                             <XCircle className="h-3.5 w-3.5" />
-                            Cancel
+                            {requestMode ? "Request cancel" : "Cancel"}
                           </button>
                         )}
                       </div>
@@ -417,7 +434,17 @@ export function BookingsTable({
         </div>
       )}
 
+      {visaTarget && <VisaStatusModal booking={visaTarget} onClose={() => setVisaTarget(null)} />}
+
       {shareTarget && <SharePortalModal booking={shareTarget} onClose={() => setShareTarget(null)} />}
+
+      {requestTarget && (
+        <RequestChangeModal
+          booking={requestTarget.booking}
+          kind={requestTarget.kind}
+          onClose={() => setRequestTarget(null)}
+        />
+      )}
 
       {cancelTarget && (
         <CancelBookingModal

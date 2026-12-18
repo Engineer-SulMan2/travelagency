@@ -196,6 +196,10 @@ model User {
   // whole account. Admin-initiated adjustments/refunds still work.
   walletLocked Boolean @default(false)
 
+  // Notification types this user has switched off (hidden from their bell).
+  // SYSTEM (security alerts) can never be muted.
+  mutedNotificationTypes NotificationType[] @default([])
+
   notifications  Notification[]
   activityLogs   ActivityLog[]
   customers      Customer[]
@@ -662,6 +666,10 @@ enum NotificationType {
   LOW_WALLET_BALANCE
   SUB_AGENT_STATUS_CHANGED
   COMMISSION_EARNED
+  CUSTOMER_UPLOAD
+  REQUEST_UPDATE
+  VISA_STATUS
+  PRICE_ALERT
   SYSTEM
 }
 
@@ -1097,4 +1105,101 @@ model PortalDocument {
 
   @@index([linkId])
   @@map("portal_documents")
+}
+
+// -------------------- Amendment / cancellation requests --------------------
+// Sub-agents can't amend or cancel directly: they send a request, and an
+// agency admin approves it (setting the airline penalty or refund %) or
+// rejects it. Approval runs the same amend/cancel logic used before, so the
+// wallet is adjusted automatically.
+
+enum ChangeKind {
+  AMEND
+  CANCEL
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model ChangeRequest {
+  id          String        @id @default(cuid())
+  productType ProductType
+  bookingId   String
+  bookingRef  String
+  kind        ChangeKind
+  status      RequestStatus @default(PENDING)
+
+  requesterId String
+  agencyId    String?
+
+  // AMEND: the dates the customer wants (YYYY-MM-DD)
+  newDate     String?
+  newCheckIn  String?
+  newCheckOut String?
+  reason      String?
+
+  // Filled in by the admin on approval
+  penaltyAmount Decimal? @db.Decimal(12, 2) // AMEND: fee charged to the wallet
+  refundPercent Decimal? @db.Decimal(5, 2) // CANCEL: share of net cost refunded
+  adminNote     String?
+  decidedById   String?
+  decidedAt     DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([agencyId, status])
+  @@index([requesterId])
+  @@index([productType, bookingId])
+  @@map("change_requests")
+}
+
+// -------------------- Visa status tracker --------------------
+// Each stage change is a row; the current stage is the newest row (or
+// SUBMITTED when there are none yet). No relation to VisaBooking on purpose,
+// so the existing table is untouched.
+
+enum VisaStage {
+  SUBMITTED
+  DOCUMENTS_RECEIVED
+  PROCESSING
+  APPROVED
+  REJECTED
+}
+
+model VisaStageLog {
+  id        String    @id @default(cuid())
+  bookingId String // VisaBooking.id
+  stage     VisaStage
+  note      String?
+  changedById String
+  createdAt DateTime  @default(now())
+
+  @@index([bookingId, createdAt])
+  @@map("visa_stage_logs")
+}
+
+// -------------------- Flight price alerts --------------------
+// A daily cron re-searches each active alert's route/date and notifies the
+// user when the cheapest net fare falls to their target.
+
+model PriceAlert {
+  id            String    @id @default(cuid())
+  userId        String
+  agencyId      String?
+  origin        String
+  destination   String
+  departDate    String // YYYY-MM-DD
+  targetPrice   Decimal   @db.Decimal(12, 2) // net fare, PKR
+  lastPrice     Decimal?  @db.Decimal(12, 2)
+  lastCheckedAt DateTime?
+  notifiedPrice Decimal?  @db.Decimal(12, 2) // lowest price we've already told them about
+  active        Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+
+  @@index([userId])
+  @@index([active, lastCheckedAt])
+  @@map("price_alerts")
 }

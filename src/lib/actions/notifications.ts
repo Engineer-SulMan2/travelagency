@@ -17,8 +17,13 @@ export async function getMyNotifications(): Promise<NotificationItem[]> {
   const session = await auth();
   if (!session) return [];
 
+  const me = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { mutedNotificationTypes: true },
+  });
+
   const notifications = await prisma.notification.findMany({
-    where: { userId: session.user.id },
+    where: { userId: session.user.id, type: { notIn: me?.mutedNotificationTypes ?? [] } },
     orderBy: { createdAt: "desc" },
     take: 20,
   });

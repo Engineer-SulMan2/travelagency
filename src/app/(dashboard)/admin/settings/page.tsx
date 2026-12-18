@@ -13,6 +13,7 @@ import { AvatarUpload } from "@/components/settings/avatar-upload";
 import { EditProfileForm } from "@/components/settings/edit-profile-form";
 import { AgencyInfoForm } from "@/components/settings/agency-info-form";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
+import { NotificationPreferences } from "@/components/settings/notification-preferences";
 
 export default async function AdminSettingsPage() {
   const session = await auth();
@@ -46,6 +47,7 @@ export default async function AdminSettingsPage() {
             fallbackLabel={user.name.charAt(0).toUpperCase()}
           />
         </div>
+        <NotificationPreferences />
       </div>
     ),
   };

@@ -16,6 +16,8 @@ async function authorizeAndGetUser(bookingUserId: string, bookingAgencyId: strin
   if (!session) return null;
   const currentUser = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!currentUser) return null;
+  // Sub-agents must go through a change request (see change-requests.ts).
+  if (currentUser.role === Role.SUB_AGENT) return null;
   const isAdmin = ([Role.SUPER_ADMIN, Role.AGENCY_ADMIN] as Role[]).includes(currentUser.role);
   const authorized = currentUser.id === bookingUserId || (isAdmin && currentUser.agencyId === bookingAgencyId);
   return authorized ? currentUser : null;
@@ -29,7 +31,8 @@ function revalidateAll() {
   revalidatePath("/admin/activity");
 }
 
-export async function amendFlightBooking(id: string, newDepartureDate: string): Promise<AmendState> {
+export async function amendFlightBooking(id: string, newDepartureDate: string, feeOverride?: number): Promise<AmendState> {
+  const fee = feeOverride ?? AMENDMENT_FEE;
   const booking = await prisma.booking.findUnique({ where: { id } });
   if (!booking) return { error: "Booking not found" };
   const currentUser = await authorizeAndGetUser(booking.userId, booking.agencyId);
@@ -38,7 +41,7 @@ export async function amendFlightBooking(id: string, newDepartureDate: string): 
 
   const owner = await prisma.user.findUnique({ where: { id: booking.userId } });
   if (!owner) return { error: "Booking owner not found" };
-  if (Number(owner.walletBalance) - AMENDMENT_FEE < -Number(owner.creditLimit)) {
+  if (Number(owner.walletBalance) - fee < -Number(owner.creditLimit)) {
     return { error: "Insufficient wallet balance for the amendment fee" };
   }
 
@@ -59,7 +62,7 @@ export async function amendFlightBooking(id: string, newDepartureDate: string): 
       userId: booking.userId,
       type: "DEBIT",
       reason: "ADJUSTMENT",
-      amount: AMENDMENT_FEE,
+      amount: fee,
       referenceType: "FLIGHT",
       referenceId: booking.id,
       description: `Amendment fee — flight booking ${booking.bookingRef} date changed`,
@@ -70,7 +73,7 @@ export async function amendFlightBooking(id: string, newDepartureDate: string): 
         userId: booking.userId,
         type: "SYSTEM",
         title: "Booking amended",
-        message: `${booking.bookingRef} — new departure date set. PKR ${AMENDMENT_FEE.toLocaleString("en-PK")} amendment fee applied.`,
+        message: `${booking.bookingRef} — new departure date set. PKR ${fee.toLocaleString("en-PK")} amendment fee applied.`,
         link: `/invoice/flight/${booking.id}`,
       },
     });
@@ -87,7 +90,8 @@ export async function amendFlightBooking(id: string, newDepartureDate: string): 
   return { success: true };
 }
 
-export async function amendHotelBooking(id: string, newCheckIn: string, newCheckOut: string): Promise<AmendState> {
+export async function amendHotelBooking(id: string, newCheckIn: string, newCheckOut: string, feeOverride?: number): Promise<AmendState> {
+  const fee = feeOverride ?? AMENDMENT_FEE;
   const booking = await prisma.hotelBooking.findUnique({ where: { id } });
   if (!booking) return { error: "Booking not found" };
   const currentUser = await authorizeAndGetUser(booking.userId, booking.agencyId);
@@ -103,7 +107,7 @@ export async function amendHotelBooking(id: string, newCheckIn: string, newCheck
 
   const owner = await prisma.user.findUnique({ where: { id: booking.userId } });
   if (!owner) return { error: "Booking owner not found" };
-  if (Number(owner.walletBalance) - AMENDMENT_FEE < -Number(owner.creditLimit)) {
+  if (Number(owner.walletBalance) - fee < -Number(owner.creditLimit)) {
     return { error: "Insufficient wallet balance for the amendment fee" };
   }
 
@@ -117,7 +121,7 @@ export async function amendHotelBooking(id: string, newCheckIn: string, newCheck
       userId: booking.userId,
       type: "DEBIT",
       reason: "ADJUSTMENT",
-      amount: AMENDMENT_FEE,
+      amount: fee,
       referenceType: "HOTEL",
       referenceId: booking.id,
       description: `Amendment fee — hotel booking ${booking.bookingRef} dates changed`,
@@ -128,7 +132,7 @@ export async function amendHotelBooking(id: string, newCheckIn: string, newCheck
         userId: booking.userId,
         type: "SYSTEM",
         title: "Booking amended",
-        message: `${booking.bookingRef} — new dates set. PKR ${AMENDMENT_FEE.toLocaleString("en-PK")} amendment fee applied.`,
+        message: `${booking.bookingRef} — new dates set. PKR ${fee.toLocaleString("en-PK")} amendment fee applied.`,
         link: `/invoice/hotel/${booking.id}`,
       },
     });
@@ -145,7 +149,8 @@ export async function amendHotelBooking(id: string, newCheckIn: string, newCheck
   return { success: true };
 }
 
-export async function amendPackageBooking(id: string, newTravelDate: string): Promise<AmendState> {
+export async function amendPackageBooking(id: string, newTravelDate: string, feeOverride?: number): Promise<AmendState> {
+  const fee = feeOverride ?? AMENDMENT_FEE;
   const booking = await prisma.packageBooking.findUnique({ where: { id } });
   if (!booking) return { error: "Booking not found" };
   const currentUser = await authorizeAndGetUser(booking.userId, booking.agencyId);
@@ -154,7 +159,7 @@ export async function amendPackageBooking(id: string, newTravelDate: string): Pr
 
   const owner = await prisma.user.findUnique({ where: { id: booking.userId } });
   if (!owner) return { error: "Booking owner not found" };
-  if (Number(owner.walletBalance) - AMENDMENT_FEE < -Number(owner.creditLimit)) {
+  if (Number(owner.walletBalance) - fee < -Number(owner.creditLimit)) {
     return { error: "Insufficient wallet balance for the amendment fee" };
   }
 
@@ -168,7 +173,7 @@ export async function amendPackageBooking(id: string, newTravelDate: string): Pr
       userId: booking.userId,
       type: "DEBIT",
       reason: "ADJUSTMENT",
-      amount: AMENDMENT_FEE,
+      amount: fee,
       referenceType: "PACKAGE",
       referenceId: booking.id,
       description: `Amendment fee — package booking ${booking.bookingRef} travel date changed`,
@@ -179,7 +184,7 @@ export async function amendPackageBooking(id: string, newTravelDate: string): Pr
         userId: booking.userId,
         type: "SYSTEM",
         title: "Booking amended",
-        message: `${booking.bookingRef} — new travel date set. PKR ${AMENDMENT_FEE.toLocaleString("en-PK")} amendment fee applied.`,
+        message: `${booking.bookingRef} — new travel date set. PKR ${fee.toLocaleString("en-PK")} amendment fee applied.`,
         link: `/invoice/package/${booking.id}`,
       },
     });
@@ -196,7 +201,8 @@ export async function amendPackageBooking(id: string, newTravelDate: string): Pr
   return { success: true };
 }
 
-export async function amendVisaBooking(id: string, newTravelDate: string): Promise<AmendState> {
+export async function amendVisaBooking(id: string, newTravelDate: string, feeOverride?: number): Promise<AmendState> {
+  const fee = feeOverride ?? AMENDMENT_FEE;
   const booking = await prisma.visaBooking.findUnique({ where: { id } });
   if (!booking) return { error: "Booking not found" };
   const currentUser = await authorizeAndGetUser(booking.userId, booking.agencyId);
@@ -205,7 +211,7 @@ export async function amendVisaBooking(id: string, newTravelDate: string): Promi
 
   const owner = await prisma.user.findUnique({ where: { id: booking.userId } });
   if (!owner) return { error: "Booking owner not found" };
-  if (Number(owner.walletBalance) - AMENDMENT_FEE < -Number(owner.creditLimit)) {
+  if (Number(owner.walletBalance) - fee < -Number(owner.creditLimit)) {
     return { error: "Insufficient wallet balance for the amendment fee" };
   }
 
@@ -219,7 +225,7 @@ export async function amendVisaBooking(id: string, newTravelDate: string): Promi
       userId: booking.userId,
       type: "DEBIT",
       reason: "ADJUSTMENT",
-      amount: AMENDMENT_FEE,
+      amount: fee,
       referenceType: "VISA",
       referenceId: booking.id,
       description: `Amendment fee — visa booking ${booking.bookingRef} travel date changed`,
@@ -230,7 +236,7 @@ export async function amendVisaBooking(id: string, newTravelDate: string): Promi
         userId: booking.userId,
         type: "SYSTEM",
         title: "Booking amended",
-        message: `${booking.bookingRef} — new travel date set. PKR ${AMENDMENT_FEE.toLocaleString("en-PK")} amendment fee applied.`,
+        message: `${booking.bookingRef} — new travel date set. PKR ${fee.toLocaleString("en-PK")} amendment fee applied.`,
         link: `/invoice/visa/${booking.id}`,
       },
     });

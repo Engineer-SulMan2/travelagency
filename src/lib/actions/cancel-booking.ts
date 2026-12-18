@@ -39,7 +39,8 @@ export async function cancelBooking(
   if (!currentUser) return { error: "Not authenticated" };
 
   const isAdmin = (ADMIN_ROLES as Role[]).includes(currentUser.role);
-  if (options && !isAdmin) return { error: "Only an admin can issue a partial refund" };
+  // Sub-agents send a cancellation request instead (see change-requests.ts).
+  if (!isAdmin) return { error: "Please send a cancellation request for admin approval" };
 
   // Load the booking in a uniform shape, whatever its type.
   let record: {

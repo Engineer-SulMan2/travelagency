@@ -6,6 +6,7 @@ import { AvatarUpload } from "@/components/settings/avatar-upload";
 import { EditProfileForm } from "@/components/settings/edit-profile-form";
 import { MyDocumentsSection } from "@/components/settings/my-documents-section";
 import { DeleteAccountSection } from "@/components/settings/delete-account-section";
+import { NotificationPreferences } from "@/components/settings/notification-preferences";
 
 export default async function AgentSettingsPage() {
   const session = await auth();
@@ -43,6 +44,8 @@ export default async function AgentSettingsPage() {
             createdAt: d.createdAt.toISOString(),
           }))}
         />
+
+        <NotificationPreferences />
 
         <DeleteAccountSection />
       </div>

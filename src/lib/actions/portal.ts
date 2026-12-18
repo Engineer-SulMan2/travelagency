@@ -175,7 +175,7 @@ export async function uploadPortalDocument(
       await tx.notification.create({
         data: {
           userId: owner.id,
-          type: "SYSTEM",
+          type: "CUSTOMER_UPLOAD",
           title: "Customer uploaded a document",
           message: `A customer uploaded "${cleanName}" for a booking via the portal link.`,
           link: isAdmin ? "/admin/bookings" : "/agent/bookings",
