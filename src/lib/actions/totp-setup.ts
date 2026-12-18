@@ -5,8 +5,12 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { generateTotpSecret, getOtpauthUri, verifyTotpCode } from "@/lib/totp";
+import { rateLimit, tooManyMessage } from "@/lib/rate-limit";
+import { replaceBackupCodes, countBackupCodes } from "@/lib/backup-codes";
 
-export type TotpActionState = { error?: string; success?: boolean };
+// backupCodes is only present right after codes are generated — it's the
+// one and only time the plain codes are available.
+export type TotpActionState = { error?: string; success?: boolean; backupCodes?: string[] };
 export type TotpSetupData = { secret: string; qrCodeDataUrl: string };
 
 export async function startTotpSetup(): Promise<TotpSetupData | { error: string }> {
@@ -32,6 +36,9 @@ export async function confirmTotpSetup(code: string): Promise<TotpActionState> {
   const session = await auth();
   if (!session) return { error: "Not authenticated" };
 
+  const limited = await rateLimit(`totp:confirm:${session.user.id}`, 10, 600);
+  if (!limited.ok) return { error: tooManyMessage(limited) };
+
   const user = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!user?.totpSecret) return { error: "Start setup first" };
 
@@ -39,15 +46,20 @@ export async function confirmTotpSetup(code: string): Promise<TotpActionState> {
   if (!valid) return { error: "Incorrect code. Please try again." };
 
   await prisma.user.update({ where: { id: user.id }, data: { totpEnabled: true } });
+  // Fresh recovery codes every time 2FA is switched on.
+  const backupCodes = await replaceBackupCodes(user.id);
 
   revalidatePath("/admin/security");
   revalidatePath("/agent/security");
-  return { success: true };
+  return { success: true, backupCodes };
 }
 
 export async function disableTotp(code: string): Promise<TotpActionState> {
   const session = await auth();
   if (!session) return { error: "Not authenticated" };
+
+  const limited = await rateLimit(`totp:disable:${session.user.id}`, 5, 600);
+  if (!limited.ok) return { error: tooManyMessage(limited) };
 
   const user = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!user?.totpEnabled || !user.totpSecret) return { error: "Authenticator app isn't enabled" };
@@ -55,11 +67,37 @@ export async function disableTotp(code: string): Promise<TotpActionState> {
   const valid = verifyTotpCode(user.email, user.totpSecret, code);
   if (!valid) return { error: "Incorrect code" };
 
-  await prisma.user.update({ where: { id: user.id }, data: { totpSecret: null, totpEnabled: false } });
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: user.id }, data: { totpSecret: null, totpEnabled: false } }),
+    prisma.backupCode.deleteMany({ where: { userId: user.id } }),
+  ]);
 
   revalidatePath("/admin/security");
   revalidatePath("/agent/security");
   return { success: true };
+}
+
+/** Throws away the old codes (used or not) and issues a new set. Needs a current authenticator code. */
+export async function regenerateBackupCodes(code: string): Promise<TotpActionState> {
+  const session = await auth();
+  if (!session) return { error: "Not authenticated" };
+
+  const limited = await rateLimit(`totp:regen:${session.user.id}`, 5, 600);
+  if (!limited.ok) return { error: tooManyMessage(limited) };
+
+  const user = await prisma.user.findUnique({ where: { id: session.user.id } });
+  if (!user?.totpEnabled || !user.totpSecret) return { error: "Authenticator app isn't enabled" };
+
+  if (!verifyTotpCode(user.email, user.totpSecret, code)) return { error: "Incorrect code" };
+
+  const backupCodes = await replaceBackupCodes(user.id);
+  return { success: true, backupCodes };
+}
+
+export async function getBackupCodeStatus(): Promise<{ remaining: number }> {
+  const session = await auth();
+  if (!session) return { remaining: 0 };
+  return { remaining: await countBackupCodes(session.user.id) };
 }
 
 export async function getTotpStatus(): Promise<{ enabled: boolean }> {

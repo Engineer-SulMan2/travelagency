@@ -193,6 +193,7 @@ model User {
   commissionEntries CommissionEntry[]
   walletTransactions WalletTransaction[]
   passwordResetTokens PasswordResetToken[]
+  backupCodes         BackupCode[]
   otpCodes         OtpCode[]
 
     // Sub-agent's wallet can go negative up to this limit (e.g. trusted agents
@@ -631,6 +632,21 @@ model VisaBooking {
 // Demo has no email service configured, so the reset link is shown
 // directly on screen after requesting it (see forgot-password page) —
 // in production this token would be emailed instead.
+
+// One-time recovery codes for 2FA (authenticator app). Only an HMAC of each
+// code is stored; the plain codes are shown to the user once, when generated.
+model BackupCode {
+  id       String    @id @default(cuid())
+  userId   String
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash String
+  usedAt   DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([userId, codeHash])
+  @@map("backup_codes")
+}
 
 model PasswordResetToken {
   id        String    @id @default(cuid())

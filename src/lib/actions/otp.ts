@@ -15,6 +15,7 @@ import { sendLoginOtpEmail, sendNewLoginEmail } from "@/lib/email";
 import { ipMatches } from "@/lib/ip-allowlist";
 import { rateLimit, getClientIp, tooManyMessage } from "@/lib/rate-limit";
 import { issueLoginTicket } from "@/lib/login-ticket";
+import { consumeBackupCode } from "@/lib/backup-codes";
 
 export type OtpRequestResult = {
   success: boolean;
@@ -236,10 +237,22 @@ export async function verifyLoginOtp(
     return { success: false, error: "Invalid or expired code." };
   }
 
+  let backupCodeRemaining: number | null = null;
+
   if (user.totpEnabled && user.totpSecret) {
-    const valid = verifyTotpCode(user.email, user.totpSecret, code);
-    if (!valid) {
-      return { success: false, error: "Incorrect authenticator code." };
+    if (/^\d{6}$/.test(code.trim())) {
+      const valid = verifyTotpCode(user.email, user.totpSecret, code.trim());
+      if (!valid) {
+        return { success: false, error: "Incorrect authenticator code." };
+      }
+    } else {
+      // Anything that isn't a 6-digit code is treated as a recovery code
+      // (lost phone). Each one works exactly once.
+      const used = await consumeBackupCode(user.id, code);
+      if (!used.ok) {
+        return { success: false, error: "Incorrect or already-used backup code." };
+      }
+      backupCodeRemaining = used.remaining;
     }
   } else {
     const otp = await prisma.otpCode.findFirst({
@@ -270,6 +283,21 @@ export async function verifyLoginOtp(
       message: `A new sign-in was verified from ${describeUserAgent(userAgent)}. If this wasn't you, change your password right away.`,
     },
   });
+
+  if (backupCodeRemaining !== null) {
+    await prisma.notification.create({
+      data: {
+        userId: user.id,
+        type: "SYSTEM",
+        title: "A backup code was used to sign in",
+        message:
+          backupCodeRemaining === 0
+            ? "You have no backup codes left. Open Security and generate new ones now."
+            : `You have ${backupCodeRemaining} backup code${backupCodeRemaining > 1 ? "s" : ""} left. If you lost your phone, set up the authenticator app again and generate new codes.`,
+        link: user.role === "SUB_AGENT" ? "/agent/security" : "/admin/security",
+      },
+    });
+  }
 
   // Also email the owner (in-app alerts are easy to miss).
   const fwd = headersList.get("x-forwarded-for");

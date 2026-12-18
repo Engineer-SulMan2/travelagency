@@ -1,8 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Users2, ShieldOff, CheckCircle2, XCircle, Monitor } from "lucide-react";
-import { getAgencyLoginEvents, getAgencyTrustedDevices, forceSignOutUser } from "@/lib/actions/security";
+import { Users2, ShieldOff, CheckCircle2, XCircle, Monitor, Smartphone } from "lucide-react";
+import {
+  getAgencyLoginEvents,
+  getAgencyTrustedDevices,
+  forceSignOutUser,
+  getAgencyTotpUsers,
+  resetUserTotp,
+} from "@/lib/actions/security";
+import { usePasswordConfirm } from "@/components/security/password-confirm-modal";
 
 function describeDevice(ua: string | null) {
   if (!ua) return "Unknown device";
@@ -46,12 +53,31 @@ export function TeamSecurityPanel() {
   const [devices, setDevices] = useState<TrustedDeviceRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
+  const [totpUsers, setTotpUsers] = useState<{ id: string; name: string; email: string }[]>([]);
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [askPassword, passwordModal] = usePasswordConfirm();
 
   async function load() {
-    const [e, d] = await Promise.all([getAgencyLoginEvents(), getAgencyTrustedDevices()]);
+    const [e, d, t] = await Promise.all([getAgencyLoginEvents(), getAgencyTrustedDevices(), getAgencyTotpUsers()]);
     setEvents(e);
     setDevices(d);
+    setTotpUsers(t);
     setLoading(false);
+  }
+
+  async function handleResetTotp(userId: string, userName: string) {
+    if (!confirm(`Reset ${userName}'s authenticator app? They will sign in with an emailed code until they set it up again.`)) return;
+    const pw = await askPassword(`Reset two-factor authentication for ${userName}`);
+    if (!pw) return;
+    setBusyUserId(userId);
+    setResetError(null);
+    const res = await resetUserTotp(userId, pw);
+    setBusyUserId(null);
+    if (res.error) {
+      setResetError(res.error);
+      return;
+    }
+    setTotpUsers((prev) => prev.filter((u) => u.id !== userId));
   }
 
   useEffect(() => {
@@ -121,6 +147,43 @@ export function TeamSecurityPanel() {
       <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
         <div className="mb-4 flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50">
+            <Smartphone className="h-4 w-4 text-indigo-600" />
+          </span>
+          <p className="text-sm font-semibold text-slate-900">Team — authenticator app reset</p>
+        </div>
+        <p className="mb-4 text-xs text-slate-500">
+          For a team member who lost their phone and their backup codes. Their authenticator app is switched off so
+          they can sign in with an emailed code and set it up again.
+        </p>
+        {resetError && <p className="mb-3 text-sm text-red-600">{resetError}</p>}
+        {loading ? (
+          <p className="py-4 text-center text-sm text-slate-400">Loading...</p>
+        ) : totpUsers.length === 0 ? (
+          <p className="py-4 text-center text-sm text-slate-400">No team member is using an authenticator app.</p>
+        ) : (
+          <div className="space-y-2">
+            {totpUsers.map((u) => (
+              <div key={u.id} className="flex items-center justify-between rounded-xl border border-slate-100 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-900">{u.name}</p>
+                  <p className="truncate text-xs text-slate-400">{u.email}</p>
+                </div>
+                <button
+                  onClick={() => handleResetTotp(u.id, u.name)}
+                  disabled={busyUserId === u.id}
+                  className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-50 disabled:opacity-40"
+                >
+                  {busyUserId === u.id ? "Resetting..." : "Reset 2FA"}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
+        <div className="mb-4 flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50">
             <Users2 className="h-4 w-4 text-indigo-600" />
           </span>
           <p className="text-sm font-semibold text-slate-900">Team — recent login activity</p>
@@ -152,6 +215,7 @@ export function TeamSecurityPanel() {
           </div>
         )}
       </div>
+      {passwordModal}
     </div>
   );
 }

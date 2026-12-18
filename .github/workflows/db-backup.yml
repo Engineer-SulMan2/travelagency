@@ -1,0 +1,113 @@
+name: Database backup
+
+# Every night: dump the production database, check the dump can really be
+# restored, encrypt it, and keep it as a workflow artifact for 30 days.
+# See docs/BACKUP-RESTORE.md for setup and how to restore.
+
+on:
+  schedule:
+    - cron: "30 21 * * *" # 02:30 Pakistan time
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Must be the same major version as your Neon Postgres (shown in the
+      # Neon console). Change it with a repository variable named PG_MAJOR.
+      PG_MAJOR: ${{ vars.PG_MAJOR || '17' }}
+    services:
+      # Throw-away database used only to prove the dump restores.
+      postgres:
+        image: postgres:${{ vars.PG_MAJOR || '17' }}
+        env:
+          POSTGRES_PASSWORD: restore_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - name: Check secrets are set
+        env:
+          DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DATABASE_URL_DIRECT" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Add the repository secrets DATABASE_URL_DIRECT and BACKUP_PASSPHRASE (see docs/BACKUP-RESTORE.md)."
+            exit 1
+          fi
+
+      - name: Install PostgreSQL client ${{ env.PG_MAJOR }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl ca-certificates gnupg
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y "postgresql-client-${PG_MAJOR}"
+
+      - name: Dump database
+        env:
+          DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+        run: |
+          set -euo pipefail
+          echo "STAMP=$(date -u +%Y-%m-%d_%H%M)" >> "$GITHUB_ENV"
+          "/usr/lib/postgresql/${PG_MAJOR}/bin/pg_dump" \
+            --format=custom --no-owner --no-privileges \
+            --file=backup.dump "$DATABASE_URL_DIRECT"
+          ls -l backup.dump
+
+      - name: Prove the dump restores
+        env:
+          PGPASSWORD: restore_test
+        run: |
+          set -uo pipefail
+          BIN="/usr/lib/postgresql/${PG_MAJOR}/bin"
+          ENTRIES=$("$BIN/pg_restore" --list backup.dump | wc -l)
+          echo "Archive entries: $ENTRIES"
+          [ "$ENTRIES" -ge 20 ] || { echo "::error::Dump looks empty ($ENTRIES entries)"; exit 1; }
+
+          # Warnings about extensions/ownership are normal on a managed database,
+          # so a non-zero exit here is not fatal - the checks below decide.
+          "$BIN/pg_restore" --no-owner --no-privileges -h localhost -U postgres -d postgres backup.dump \
+            || echo "pg_restore reported warnings (checking the result below)"
+
+          TABLES=$("$BIN/psql" -h localhost -U postgres -d postgres -t -A -c "select count(*) from information_schema.tables where table_schema='public'")
+          USERS=$("$BIN/psql" -h localhost -U postgres -d postgres -t -A -c 'select count(*) from public."users"')
+          echo "Restored tables: $TABLES, users: $USERS"
+          [ "$TABLES" -ge 10 ] || { echo "::error::Restore produced only $TABLES tables"; exit 1; }
+          [ "$USERS" -ge 1 ] || { echo "::error::Restored database has no users"; exit 1; }
+          {
+            echo "### Backup $STAMP"
+            echo "- Tables restored: $TABLES"
+            echo "- Users: $USERS"
+            echo "- Dump size: $(du -h backup.dump | cut -f1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Encrypt
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --output "db-backup-${STAMP}.dump.gpg" backup.dump
+          rm -f backup.dump
+          ls -l "db-backup-${STAMP}.dump.gpg"
+
+      - name: Keep for 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ env.STAMP }}
+          path: db-backup-${{ env.STAMP }}.dump.gpg
+          retention-days: 30
+          if-no-files-found: error

@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Role } from "@prisma/client";
+import { checkPassword } from "@/lib/reauth";
+import { logActivity } from "@/lib/activity-log";
 
 export async function getMyLoginEvents() {
   const session = await auth();
@@ -186,6 +188,75 @@ export async function forceSignOutUser(userId: string): Promise<SecurityActionSt
   });
 
   revalidatePath("/admin/sub-agents");
+  revalidatePath("/admin/security");
+  return { success: true };
+}
+
+// -------------------- Lost phone: reset a team member's 2FA --------------------
+
+// Team members (not admins) who use an authenticator app. Admins' own
+// 2FA is recovered with their backup codes — see docs/BACKUP-RESTORE.md.
+export async function getAgencyTotpUsers() {
+  const admin = await requireAgencyAdmin();
+  if (!admin?.agencyId) return [];
+
+  const users = await prisma.user.findMany({
+    where: {
+      agencyId: admin.agencyId,
+      totpEnabled: true,
+      id: { not: admin.id },
+      role: { notIn: [Role.SUPER_ADMIN, Role.AGENCY_ADMIN] },
+    },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, email: true },
+  });
+  return users;
+}
+
+// For a team member who lost their phone AND their backup codes. Switches
+// their authenticator off (they sign in with an emailed code again and can
+// set it up anew), kills their sessions and trusted devices, and leaves an
+// audit trail. Needs the admin's password.
+export async function resetUserTotp(userId: string, password: string): Promise<SecurityActionState> {
+  const admin = await requireAgencyAdmin();
+  if (!admin?.agencyId) return { error: "Not authorized" };
+
+  const pwError = await checkPassword(admin.id, password);
+  if (pwError) return { error: pwError };
+
+  const target = await prisma.user.findUnique({ where: { id: userId } });
+  if (
+    !target ||
+    target.agencyId !== admin.agencyId ||
+    target.id === admin.id ||
+    target.role === Role.SUPER_ADMIN ||
+    target.role === Role.AGENCY_ADMIN
+  ) {
+    return { error: "User not found" };
+  }
+
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: userId }, data: { totpSecret: null, totpEnabled: false } }),
+    prisma.backupCode.deleteMany({ where: { userId } }),
+    prisma.trustedDevice.deleteMany({ where: { userId } }),
+    prisma.activeSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+    prisma.notification.create({
+      data: {
+        userId,
+        type: "SYSTEM",
+        title: "Your authenticator app was reset",
+        message: `${admin.name} reset your two-factor authentication. Sign in with the emailed code, then set up your authenticator app again from Security.`,
+      },
+    }),
+  ]);
+
+  await logActivity(prisma, {
+    actorId: admin.id,
+    agencyId: admin.agencyId,
+    action: "USER_2FA_RESET",
+    description: `Reset two-factor authentication for ${target.name} (${target.email})`,
+  });
+
   revalidatePath("/admin/security");
   return { success: true };
 }

@@ -19,6 +19,7 @@ function LoginForm() {
   const [devOtp, setDevOtp] = useState<string | null>(null);
   const [otpMethod, setOtpMethod] = useState<"email" | "totp">("email");
   const [rememberDevice, setRememberDevice] = useState(false);
+  const [useBackup, setUseBackup] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -79,6 +80,7 @@ function LoginForm() {
     setStep("credentials");
     setOtp("");
     setDevOtp(null);
+    setUseBackup(false);
     setError(null);
   }
 
@@ -170,11 +172,19 @@ function LoginForm() {
             </button>
 
             <h1 className="mb-1 text-xl font-semibold text-slate-900">
-              {otpMethod === "totp" ? "Enter authenticator code" : "Enter verification code"}
+              {otpMethod === "totp"
+                ? useBackup
+                  ? "Enter a backup code"
+                  : "Enter authenticator code"
+                : "Enter verification code"}
             </h1>
             <p className="mb-4 text-sm text-slate-500">
               {otpMethod === "totp" ? (
-                "Open your authenticator app and enter the current 6-digit code."
+                useBackup ? (
+                  "Enter one of the backup codes you saved when you set up your authenticator app. Each code works once."
+                ) : (
+                  "Open your authenticator app and enter the current 6-digit code."
+                )
               ) : (
                 <>
                   We&apos;ve sent a 6-digit code to <span className="font-medium text-slate-700">{email}</span>.
@@ -191,17 +201,46 @@ function LoginForm() {
 
             <form onSubmit={handleOtpSubmit} className="space-y-4">
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-600">6-digit code</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  required
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-center text-lg font-mono tracking-[0.5em] outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-                  placeholder="••••••"
-                />
+                <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                  {useBackup ? "Backup code" : "6-digit code"}
+                </label>
+                {useBackup ? (
+                  <input
+                    type="text"
+                    maxLength={11}
+                    required
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ""))}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-center text-lg font-mono tracking-[0.2em] outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                    placeholder="XXXXX-XXXXX"
+                  />
+                ) : (
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-center text-lg font-mono tracking-[0.5em] outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                    placeholder="••••••"
+                  />
+                )}
+                {otpMethod === "totp" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseBackup((v) => !v);
+                      setOtp("");
+                      setError(null);
+                    }}
+                    className="mt-2 text-xs font-medium text-indigo-600 hover:text-indigo-700"
+                  >
+                    {useBackup ? "Use my authenticator app instead" : "Lost your phone? Use a backup code"}
+                  </button>
+                )}
               </div>
 
               <label className="flex items-center gap-2.5 text-sm text-slate-600">
@@ -218,7 +257,7 @@ function LoginForm() {
 
               <button
                 type="submit"
-                disabled={loading || otp.length !== 6}
+                disabled={loading || (useBackup ? otp.replace(/-/g, "").length !== 10 : otp.length !== 6)}
                 className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-medium text-white shadow-sm shadow-indigo-200 transition hover:bg-indigo-700 disabled:opacity-50"
               >
                 {loading ? "Signing in..." : "Verify & sign in"}
