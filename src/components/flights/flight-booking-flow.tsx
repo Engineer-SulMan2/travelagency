@@ -10,6 +10,8 @@ import { FlightFiltersSidebar, DEFAULT_FILTERS, type FlightFilters } from "./fli
 import { PassengerForm } from "./passenger-form";
 import { BookingReview } from "./booking-review";
 import { BookingConfirmation } from "./booking-confirmation";
+import { FlightSteps } from "./flight-steps";
+import { FlightSummaryCard } from "./flight-summary-card";
 import type { FlightResult, FlightSearchParams } from "@/types/flight";
 
 function timeOfDayMinutes(iso: string) {
@@ -116,6 +118,8 @@ export function FlightBookingFlow({ markupPct }: { markupPct: number }) {
 
   return (
     <div className="space-y-5">
+      <FlightSteps current={step} />
+
       {step === "search" && (
         <>
           <FlightSearchForm onSearch={handleSearch} loading={searchMutation.isPending} />
@@ -150,14 +154,17 @@ export function FlightBookingFlow({ markupPct }: { markupPct: number }) {
       )}
 
       {step === "passengers" && selectedFlight && (
-        <PassengerForm
-          initialPassengers={passengers}
-          onBack={backToResults}
-          onContinue={(p) => {
-            setPassengers(p);
-            goToReview();
-          }}
-        />
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_340px]">
+          <PassengerForm
+            initialPassengers={passengers}
+            onBack={backToResults}
+            onContinue={(p) => {
+              setPassengers(p);
+              goToReview();
+            }}
+          />
+          <FlightSummaryCard flight={selectedFlight} markupPct={markupPct} passengerCount={passengers.length} />
+        </div>
       )}
 
       {step === "review" && selectedFlight && (
@@ -173,7 +180,13 @@ export function FlightBookingFlow({ markupPct }: { markupPct: number }) {
       )}
 
       {step === "confirmed" && bookingRef && (
-        <BookingConfirmation bookingRef={bookingRef} onNewSearch={reset} />
+        <BookingConfirmation
+          bookingRef={bookingRef}
+          flight={selectedFlight}
+          passengers={passengers}
+          markupPct={markupPct}
+          onNewSearch={reset}
+        />
       )}
     </div>
   );
