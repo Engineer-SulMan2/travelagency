@@ -8,6 +8,7 @@ import { processMockPayment } from "@/lib/mock-payment-gateway";
 import { recordWalletTransaction } from "@/lib/wallet";
 import { logActivity } from "@/lib/activity-log";
 import { isSafepayConfigured, createTopupCheckoutUrl } from "@/lib/safepay";
+import { checkPassword } from "@/lib/reauth";
 import { Role } from "@prisma/client";
 
 export type WalletActionState = { error?: string; success?: boolean; message?: string; redirectUrl?: string };
@@ -93,6 +94,9 @@ export async function adjustWallet(
   const admin = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!admin) return { error: "Not authorized" };
 
+  const pwError = await checkPassword(admin.id, formData.get("confirmPassword"));
+  if (pwError) return { error: pwError };
+
   const parsed = adjustSchema.safeParse({
     userId: formData.get("userId"),
     direction: formData.get("direction"),
@@ -139,6 +143,14 @@ export async function adjustWallet(
       agencyId: admin.agencyId,
       action: "WALLET_ADJUSTED",
       description: `${admin.name} ${direction === "CREDIT" ? "credited" : "debited"} PKR ${amount.toLocaleString("en-PK")} ${direction === "CREDIT" ? "to" : "from"} ${target.name}'s wallet — ${note}`,
+      details: {
+        targetUserId: target.id,
+        direction,
+        amount,
+        note,
+        balanceBefore: Number(target.walletBalance),
+        balanceAfter: Number(target.walletBalance) + (direction === "CREDIT" ? amount : -amount),
+      },
     });
   });
 

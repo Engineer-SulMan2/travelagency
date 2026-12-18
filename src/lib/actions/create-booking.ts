@@ -1,5 +1,6 @@
 "use server";
 
+import { encryptField } from "@/lib/field-crypto";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -111,7 +112,7 @@ export async function createBooking(flight: FlightResult, passengers: PassengerD
             firstName: p.firstName,
             lastName: p.lastName,
             dateOfBirth: p.dateOfBirth ? new Date(p.dateOfBirth) : null,
-            passportNumber: p.passportNumber || null,
+            passportNumber: encryptField(p.passportNumber || null),
           })),
         },
       },

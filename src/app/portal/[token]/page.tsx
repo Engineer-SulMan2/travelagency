@@ -6,6 +6,8 @@ import { TripSummary } from "@/components/invoice/trip-summary";
 import { PortalUpload } from "@/components/portal/portal-upload";
 import { VisaProgress } from "@/components/visa/visa-progress";
 import { getVisaTimeline } from "@/lib/visa-status";
+import { hasPortalAccess } from "@/lib/portal-access";
+import { PortalPinGate } from "@/components/portal/portal-pin-gate";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "My booking", robots: { index: false, follow: false } };
@@ -19,6 +21,19 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
     include: { documents: { select: { id: true, name: true, createdAt: true }, orderBy: { createdAt: "desc" } } },
   });
   if (!link || link.revokedAt) notFound();
+
+  if (link.expiresAt && link.expiresAt < new Date()) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 text-center">
+        <div>
+          <h1 className="mb-1 text-lg font-semibold text-slate-900">This link has expired</h1>
+          <p className="text-sm text-slate-500">Please ask your travel agent for a new one.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (link.pinHash && !(await hasPortalAccess(token))) return <PortalPinGate token={token} />;
 
   // The link stands in for the booking owner's login, so the same
   // authorization check used on the dashboard still applies.

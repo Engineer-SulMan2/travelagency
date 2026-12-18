@@ -3,6 +3,7 @@
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { rateLimit, getClientIp, tooManyMessage } from "@/lib/rate-limit";
 import { Role, UserStatus } from "@prisma/client";
 
 const registerSchema = z.object({
@@ -29,6 +30,9 @@ export async function registerAgency(
   _prevState: RegisterState,
   formData: FormData
 ): Promise<RegisterState> {
+  const limited = await rateLimit(`register:ip:${await getClientIp()}`, 5, 3600);
+  if (!limited.ok) return { error: tooManyMessage(limited) };
+
   const parsed = registerSchema.safeParse({
     agencyName: formData.get("agencyName"),
     name: formData.get("name"),

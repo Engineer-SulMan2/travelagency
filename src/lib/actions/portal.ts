@@ -6,6 +6,9 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Role, type ProductType } from "@prisma/client";
 import { headers } from "next/headers";
+import { rateLimit, getClientIp, tooManyMessage } from "@/lib/rate-limit";
+import { validateDataUrl } from "@/lib/upload-validation";
+import { hashPin, pinMatches, grantPortalAccess, hasPortalAccess } from "@/lib/portal-access";
 import { isWhatsAppConfigured, normalizePhone, sendWhatsAppTemplate, TEMPLATES } from "@/lib/whatsapp";
 
 const ADMIN_ROLES = [Role.SUPER_ADMIN, Role.AGENCY_ADMIN];
@@ -14,12 +17,6 @@ export type PortalState = { error?: string; success?: boolean };
 
 const MAX_FILE_DATA_LENGTH = 3_500_000; // ~2.5MB file as base64
 const MAX_DOCS_PER_LINK = 6;
-const ALLOWED_PREFIXES = [
-  "data:image/jpeg;base64,",
-  "data:image/png;base64,",
-  "data:image/webp;base64,",
-  "data:application/pdf;base64,",
-];
 
 async function currentMember() {
   const session = await auth();
@@ -45,6 +42,11 @@ async function loadOwnedBooking(type: ProductType, id: string) {
   return ok ? { user, rec } : null;
 }
 
+const DEFAULT_EXPIRY_DAYS = 90;
+function defaultExpiry() {
+  return new Date(Date.now() + DEFAULT_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
+}
+
 function newToken() {
   return randomBytes(18).toString("base64url");
 }
@@ -65,7 +67,7 @@ export async function getOrCreatePortalLink(
   if (existing) {
     const renewed = await prisma.portalLink.update({
       where: { id: existing.id },
-      data: { token: newToken(), revokedAt: null },
+      data: { token: newToken(), revokedAt: null, pinHash: null, expiresAt: defaultExpiry() },
     });
     return { token: renewed.token };
   }
@@ -78,9 +80,76 @@ export async function getOrCreatePortalLink(
       bookingOwnerId: found.rec.userId,
       agencyId: found.rec.agencyId,
       createdById: found.user.id,
+      expiresAt: defaultExpiry(),
     },
   });
   return { token: created.token };
+}
+
+export type PortalSecurity = { hasPin: boolean; expiresAt: string | null };
+
+export async function getPortalSecurity(type: ProductType, bookingId: string): Promise<PortalSecurity | null> {
+  const found = await loadOwnedBooking(type, bookingId);
+  if (!found) return null;
+  const link = await prisma.portalLink.findUnique({
+    where: { productType_bookingId: { productType: type, bookingId } },
+    select: { pinHash: true, expiresAt: true },
+  });
+  if (!link) return null;
+  return { hasPin: !!link.pinHash, expiresAt: link.expiresAt ? link.expiresAt.toISOString() : null };
+}
+
+// pin: "" removes the PIN, undefined leaves it. expiryDays: 0 = never, undefined leaves it.
+export async function setPortalSecurity(
+  type: ProductType,
+  bookingId: string,
+  opts: { pin?: string; expiryDays?: number }
+): Promise<PortalState> {
+  const found = await loadOwnedBooking(type, bookingId);
+  if (!found) return { error: "Booking not found" };
+
+  const link = await prisma.portalLink.findUnique({
+    where: { productType_bookingId: { productType: type, bookingId } },
+  });
+  if (!link) return { error: "Create the link first" };
+
+  const data: { pinHash?: string | null; expiresAt?: Date | null } = {};
+
+  if (opts.pin !== undefined) {
+    if (opts.pin === "") data.pinHash = null;
+    else if (!/^\d{4,8}$/.test(opts.pin)) return { error: "PIN must be 4 to 8 digits" };
+    else data.pinHash = hashPin(link.token, opts.pin);
+  }
+  if (opts.expiryDays !== undefined) {
+    if (!Number.isInteger(opts.expiryDays) || opts.expiryDays < 0 || opts.expiryDays > 365) {
+      return { error: "Invalid expiry" };
+    }
+    data.expiresAt = opts.expiryDays === 0 ? null : new Date(Date.now() + opts.expiryDays * 24 * 60 * 60 * 1000);
+  }
+
+  await prisma.portalLink.update({ where: { id: link.id }, data });
+  return { success: true };
+}
+
+// PUBLIC — the customer types the PIN on the portal.
+export async function unlockPortal(token: string, pin: string): Promise<PortalState> {
+  if (!token || token.length > 64 || !/^\d{4,8}$/.test(pin)) return { error: "Enter your PIN" };
+
+  const ip = await getClientIp();
+  const perIp = await rateLimit(`portal-pin:${token}:${ip}`, 5, 600);
+  if (!perIp.ok) return { error: tooManyMessage(perIp) };
+  const perLink = await rateLimit(`portal-pin-link:${token}`, 20, 3600);
+  if (!perLink.ok) return { error: tooManyMessage(perLink) };
+
+  const link = await prisma.portalLink.findUnique({ where: { token } });
+  if (!link || link.revokedAt || (link.expiresAt && link.expiresAt < new Date())) {
+    return { error: "This link is no longer active" };
+  }
+  if (!link.pinHash) return { success: true };
+  if (!pinMatches(token, pin, link.pinHash)) return { error: "Incorrect PIN" };
+
+  await grantPortalAccess(token);
+  return { success: true };
 }
 
 export async function revokePortalLink(type: ProductType, bookingId: string): Promise<PortalState> {
@@ -140,18 +209,26 @@ export async function uploadPortalDocument(
 ): Promise<PortalState> {
   if (!token || token.length > 64) return { error: "Invalid link" };
 
+  const limited = await rateLimit(`portal-upload:${token}:${await getClientIp()}`, 20, 600);
+  if (!limited.ok) return { error: tooManyMessage(limited) };
+
   const link = await prisma.portalLink.findUnique({
     where: { token },
     include: { _count: { select: { documents: true } } },
   });
-  if (!link || link.revokedAt) return { error: "This link is no longer active" };
+  if (!link || link.revokedAt || (link.expiresAt && link.expiresAt < new Date())) {
+    return { error: "This link is no longer active" };
+  }
+  if (link.pinHash && !(await hasPortalAccess(token))) return { error: "Please enter your PIN first" };
 
   const cleanName = name.trim().slice(0, 80);
   if (!cleanName) return { error: "Please name the document (e.g. Passport)" };
 
-  const prefix = ALLOWED_PREFIXES.find((p) => fileData.startsWith(p));
-  if (!prefix) return { error: "Only JPG, PNG, WEBP or PDF files are allowed" };
-  if (fileData.length > MAX_FILE_DATA_LENGTH) return { error: "File is too large — keep it under 2.5MB" };
+  if (typeof fileData !== "string" || fileData.length > MAX_FILE_DATA_LENGTH) {
+    return { error: "File is too large — keep it under 2.5MB" };
+  }
+  const check = validateDataUrl(fileData);
+  if (!check.ok) return { error: check.error };
   if (link._count.documents >= MAX_DOCS_PER_LINK) {
     return { error: "Upload limit reached. Please contact your travel agent." };
   }
@@ -166,7 +243,7 @@ export async function uploadPortalDocument(
       data: {
         linkId: link.id,
         name: cleanName,
-        fileType: prefix.slice(5, prefix.indexOf(";")),
+        fileType: check.mime,
         fileData,
       },
     });

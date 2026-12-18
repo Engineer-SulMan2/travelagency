@@ -22,21 +22,26 @@ export default function ForgotPasswordPage() {
         <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-xl shadow-slate-200/50">
           {state.success ? (
             <div className="text-center">
-              <h1 className="mb-1 text-xl font-semibold text-slate-900">Reset link ready</h1>
-              <p className="mb-6 text-sm text-slate-500">
-                No email service is configured in this demo, so here&apos;s your reset link directly:
-              </p>
               {state.resetLink ? (
-                <Link
-                  href={state.resetLink}
-                  className="block rounded-xl bg-indigo-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-indigo-700"
-                >
-                  Reset my password
-                </Link>
+                <>
+                  <h1 className="mb-1 text-xl font-semibold text-slate-900">Reset link ready</h1>
+                  <p className="mb-6 text-sm text-slate-500">
+                    Email delivery isn&apos;t set up yet, so here&apos;s your reset link directly:
+                  </p>
+                  <Link
+                    href={state.resetLink}
+                    className="block rounded-xl bg-indigo-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-indigo-700"
+                  >
+                    Reset my password
+                  </Link>
+                </>
               ) : (
-                <p className="text-sm text-slate-500">
-                  If an account exists for that email, a reset link has been generated.
-                </p>
+                <>
+                  <h1 className="mb-1 text-xl font-semibold text-slate-900">Check your email</h1>
+                  <p className="text-sm text-slate-500">
+                    If an account exists for that email, we&apos;ve sent a link to reset your password. It works for 1 hour.
+                  </p>
+                </>
               )}
             </div>
           ) : (

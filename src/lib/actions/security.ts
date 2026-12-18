@@ -43,6 +43,57 @@ export async function getMyTrustedDevices() {
 
 export type SecurityActionState = { error?: string; success?: boolean };
 
+// -------------------- Active sessions --------------------
+
+export async function getMySessions() {
+  const session = await auth();
+  if (!session) return { currentSid: null as string | null, sessions: [] };
+
+  const rows = await prisma.activeSession.findMany({
+    where: { userId: session.user.id, revokedAt: null },
+    orderBy: { lastSeenAt: "desc" },
+    take: 20,
+  });
+
+  return {
+    currentSid: ((session.user as { sid?: string }).sid ?? null) as string | null,
+    sessions: rows.map((r) => ({
+      id: r.id,
+      userAgent: r.userAgent,
+      ip: r.ip,
+      createdAt: r.createdAt.toISOString(),
+      lastSeenAt: r.lastSeenAt.toISOString(),
+    })),
+  };
+}
+
+export async function revokeMySession(id: string): Promise<SecurityActionState> {
+  const session = await auth();
+  if (!session) return { error: "Not authenticated" };
+  await prisma.activeSession.updateMany({
+    where: { id, userId: session.user.id, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+  revalidatePath("/admin/security");
+  revalidatePath("/agent/security");
+  return { success: true };
+}
+
+// Signs out every session except the one making the request.
+export async function revokeOtherSessions(): Promise<SecurityActionState> {
+  const session = await auth();
+  if (!session) return { error: "Not authenticated" };
+  const sid = (session.user as { sid?: string }).sid;
+  await prisma.activeSession.updateMany({
+    where: { userId: session.user.id, revokedAt: null, ...(sid ? { id: { not: sid } } : {}) },
+    data: { revokedAt: new Date() },
+  });
+  await prisma.trustedDevice.deleteMany({ where: { userId: session.user.id } });
+  revalidatePath("/admin/security");
+  revalidatePath("/agent/security");
+  return { success: true };
+}
+
 export async function revokeTrustedDevice(id: string): Promise<SecurityActionState> {
   const session = await auth();
   if (!session) return { error: "Not authenticated" };
@@ -122,13 +173,15 @@ export async function forceSignOutUser(userId: string): Promise<SecurityActionSt
   if (!target || target.agencyId !== admin.agencyId) return { error: "User not found" };
 
   await prisma.trustedDevice.deleteMany({ where: { userId } });
+  // Also kills their already-signed-in browsers (within about a minute).
+  await prisma.activeSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
 
   await prisma.notification.create({
     data: {
       userId,
       type: "SYSTEM",
       title: "Signed out remotely",
-      message: `${admin.name} signed you out of all trusted devices. You'll need to verify with OTP on your next login.`,
+      message: `${admin.name} signed you out of all devices. You'll need to sign in again.`,
     },
   });
 

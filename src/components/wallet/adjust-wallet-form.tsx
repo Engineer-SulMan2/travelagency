@@ -67,6 +67,11 @@ export function AdjustWalletForm({
           <input name="note" required placeholder="Cash received" className={fieldClass} />
         </div>
 
+        <div className="sm:col-span-2">
+          <label className={labelClass}>Your password (to confirm)</label>
+          <input name="confirmPassword" type="password" required autoComplete="current-password" className={fieldClass} />
+        </div>
+
         {state.error && <p className="text-sm text-red-600 sm:col-span-5">{state.error}</p>}
 
         <div className="sm:col-span-5">

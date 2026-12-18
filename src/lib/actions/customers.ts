@@ -4,6 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { encryptField, decryptField, blindIndex } from "@/lib/field-crypto";
 import { Role } from "@prisma/client";
 
 export type CustomerFormState = { error?: string; success?: boolean };
@@ -61,7 +62,8 @@ export async function createCustomer(
       fullName: parsed.data.fullName,
       phone: parsed.data.phone || null,
       email: parsed.data.email || null,
-      passportNumber: parsed.data.passportNumber || null,
+      passportNumber: encryptField(parsed.data.passportNumber || null),
+      passportHash: blindIndex(parsed.data.passportNumber),
       dateOfBirth: parseDob(parsed.data.dateOfBirth),
       notes: parsed.data.notes || null,
       tags: parseTags(parsed.data.tags),
@@ -123,7 +125,8 @@ export async function updateCustomer(input: {
       fullName: parsed.data.fullName,
       phone: parsed.data.phone || null,
       email: parsed.data.email || null,
-      passportNumber: parsed.data.passportNumber || null,
+      passportNumber: encryptField(parsed.data.passportNumber || null),
+      passportHash: blindIndex(parsed.data.passportNumber),
       dateOfBirth: parseDob(parsed.data.dateOfBirth),
       notes: parsed.data.notes || null,
       tags: parseTags(parsed.data.tags),
@@ -177,7 +180,7 @@ export async function getMyCustomers() {
     fullName: c.fullName,
     phone: c.phone,
     email: c.email,
-    passportNumber: c.passportNumber,
+    passportNumber: decryptField(c.passportNumber),
     dateOfBirth: c.dateOfBirth ? c.dateOfBirth.toISOString().slice(0, 10) : null,
     notes: c.notes,
     tags: c.tags,

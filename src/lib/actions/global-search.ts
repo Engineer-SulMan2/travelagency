@@ -1,5 +1,6 @@
 "use server";
 
+import { blindIndex } from "@/lib/field-crypto";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Role } from "@prisma/client";
@@ -75,7 +76,8 @@ export async function globalSearch(query: string): Promise<GlobalSearchResult> {
         ...customerWhere,
         OR: [
           { fullName: { contains: q, mode: "insensitive" } },
-          { passportNumber: { contains: q, mode: "insensitive" } },
+          // passports are encrypted, so search by exact number via the blind index
+          ...(blindIndex(q) ? [{ passportHash: blindIndex(q) as string }] : []),
         ],
       },
       take: 5,

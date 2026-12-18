@@ -4,6 +4,8 @@ import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { sendPasswordResetEmail } from "@/lib/email";
+import { rateLimit, getClientIp, tooManyMessage } from "@/lib/rate-limit";
 
 export type ForgotPasswordState = { error?: string; success?: boolean; resetLink?: string };
 
@@ -17,6 +19,12 @@ export async function requestPasswordReset(
   if (!parsed.success) {
     return { error: "Enter a valid email address" };
   }
+
+  const ip = await getClientIp();
+  const byIp = await rateLimit(`reset:ip:${ip}`, 5, 3600);
+  if (!byIp.ok) return { error: tooManyMessage(byIp) };
+  const byEmail = await rateLimit(`reset:email:${parsed.data.email.toLowerCase()}`, 3, 3600);
+  if (!byEmail.ok) return { error: tooManyMessage(byEmail) };
 
   const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
 
@@ -32,11 +40,19 @@ export async function requestPasswordReset(
     data: { userId: user.id, token, expiresAt },
   });
 
-  // No email service is configured in this demo, so the link is returned
-  // directly to display on screen. In production, email this link instead.
-  const resetLink = `/reset-password?token=${token}`;
+  const path = `/reset-password?token=${token}`;
+  const base = (process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || "https://www.thegmtportal.com").replace(/\/$/, "");
 
-  return { success: true, resetLink };
+  const { sent } = await sendPasswordResetEmail(user.email, `${base}${path}`);
+  if (sent) return { success: true };
+
+  // Showing the link on screen lets ANYONE reset ANY account, so it is only
+  // done when ALLOW_ONSCREEN_OTP=true is set explicitly (temporary).
+  if (process.env.ALLOW_ONSCREEN_OTP === "true") {
+    return { success: true, resetLink: path };
+  }
+  console.error("[password-reset] email could not be sent for", user.email);
+  return { success: true };
 }
 
 const resetSchema = z.object({
@@ -60,6 +76,10 @@ export async function resetPassword(
 
   const { token, password } = parsed.data;
 
+  const ip = await getClientIp();
+  const limited = await rateLimit(`reset-submit:ip:${ip}`, 10, 3600);
+  if (!limited.ok) return { error: tooManyMessage(limited) };
+
   const resetToken = await prisma.passwordResetToken.findUnique({ where: { token } });
   if (!resetToken || resetToken.usedAt || resetToken.expiresAt < new Date()) {
     return { error: "This reset link is invalid or has expired. Request a new one." };
@@ -70,6 +90,9 @@ export async function resetPassword(
   await prisma.$transaction([
     prisma.user.update({ where: { id: resetToken.userId }, data: { password: hashedPassword } }),
     prisma.passwordResetToken.update({ where: { id: resetToken.id }, data: { usedAt: new Date() } }),
+    // Anyone holding the old password / an old session is signed out.
+    prisma.activeSession.updateMany({ where: { userId: resetToken.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+    prisma.trustedDevice.deleteMany({ where: { userId: resetToken.userId } }),
   ]);
 
   return { success: true };

@@ -1,29 +1,55 @@
+import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
-import { ChangePasswordForm } from "@/components/security/change-password-form";
-import { AuthenticatorSetup } from "@/components/security/authenticator-setup";
-import { SecurityPanel } from "@/components/security/security-panel";
-import { TeamSecurityPanel } from "@/components/security/team-security-panel";
+import { prisma } from "@/lib/prisma";
+import { DashboardShell } from "@/components/dashboard-shell";
+import { ipMatches } from "@/lib/ip-allowlist";
+import { getClientIp } from "@/lib/rate-limit";
 
-export default async function AdminSecurityPage() {
+export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
-  const isSuperAdmin = session?.user.role === "SUPER_ADMIN";
+  if (!session) redirect("/login");
+
+  const user = await prisma.user.findUnique({ where: { id: session.user.id } });
+
+  // Optional IP restriction for Agency Admins — also applies to sessions
+  // that were already signed in when the restriction was turned on.
+  if (user?.role === "AGENCY_ADMIN" && user.agencyId && process.env.DISABLE_IP_ALLOWLIST !== "true") {
+    const ag = await prisma.agency.findUnique({ where: { id: user.agencyId }, select: { adminIpAllowlist: true } });
+    const list = ag?.adminIpAllowlist ?? [];
+    if (list.length > 0 && !ipMatches(await getClientIp(), list)) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 text-center">
+          <div>
+            <h1 className="mb-1 text-lg font-semibold text-slate-900">Access restricted</h1>
+            <p className="text-sm text-slate-500">
+              The admin area can only be used from your agency&apos;s approved network. Connect to the office network and refresh.
+            </p>
+          </div>
+        </div>
+      );
+    }
+  }
+
+  // Admins control money and customer data, so an authenticator app (TOTP)
+  // is mandatory. Until it's set up they can only reach the Security page.
+  if (user && !user.totpEnabled) {
+    const path = (await headers()).get("x-pathname") ?? "";
+    if (!path.startsWith("/admin/security")) redirect("/admin/security?setup2fa=1");
+  }
+
+  const agency = user?.agencyId
+    ? await prisma.agency.findUnique({ where: { id: user.agencyId }, select: { logoUrl: true } })
+    : null;
 
   return (
-    <div>
-      <h1 className="mb-1 text-2xl font-semibold tracking-tight text-slate-900">Security</h1>
-      <p className="mb-6 text-sm text-slate-500">
-        Change your password, manage trusted devices, and review sign-in activity across your agency.
-      </p>
-      <div className="mb-4">
-        <ChangePasswordForm />
-      </div>
-      <div className="mb-4">
-        <AuthenticatorSetup />
-      </div>
-      <div className="mb-4">
-        <SecurityPanel />
-      </div>
-      {!isSuperAdmin && <TeamSecurityPanel />}
-    </div>
+    <DashboardShell
+      role={session.user.role}
+      userName={session.user.name ?? session.user.email ?? ""}
+      avatarUrl={user?.image}
+      logoUrl={agency?.logoUrl}
+    >
+      {children}
+    </DashboardShell>
   );
 }

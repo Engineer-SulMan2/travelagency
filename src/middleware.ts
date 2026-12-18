@@ -25,18 +25,21 @@ export default auth((req) => {
     return NextResponse.redirect(loginUrl);
   }
 
-  // Logged in but hitting login/register -> send to their dashboard
-  if (isLoggedIn && isAuthPage) {
-    const dest = (ADMIN_ROLES as string[]).includes(role ?? "") ? "/admin" : "/agent";
-    return NextResponse.redirect(new URL(dest, nextUrl));
-  }
+  // (Logged-in users hitting /login or /register are redirected by the
+  // login/register layouts instead — they can check the session against the
+  // database, which middleware can't. Doing it here caused a redirect loop
+  // once a session could be revoked server-side.)
+  void isAuthPage;
 
   // Sub-agent trying to reach admin-only area
   if (isAdminArea && !(ADMIN_ROLES as string[]).includes(role ?? "")) {
     return NextResponse.redirect(new URL("/agent", nextUrl));
   }
 
-  return NextResponse.next();
+  // Let server layouts know the path (used to enforce 2FA for admins).
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.set("x-pathname", nextUrl.pathname);
+  return NextResponse.next({ request: { headers: requestHeaders } });
 });
 
 export const config = {

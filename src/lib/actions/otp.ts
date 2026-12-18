@@ -11,6 +11,10 @@ import {
   hashDeviceToken,
 } from "@/lib/trusted-device";
 import { verifyTotpCode } from "@/lib/totp";
+import { sendLoginOtpEmail, sendNewLoginEmail } from "@/lib/email";
+import { ipMatches } from "@/lib/ip-allowlist";
+import { rateLimit, getClientIp, tooManyMessage } from "@/lib/rate-limit";
+import { issueLoginTicket } from "@/lib/login-ticket";
 
 export type OtpRequestResult = {
   success: boolean;
@@ -62,10 +66,17 @@ export async function requestLoginOtp(email: string, password: string): Promise<
   const headersList = await headers();
   const userAgent = headersList.get("user-agent") ?? undefined;
 
+  const ip = await getClientIp();
+  const emailKey = email.trim().toLowerCase();
+  const byIp = await rateLimit(`login:ip:${ip}`, 30, 600);
+  if (!byIp.ok) return { success: false, error: tooManyMessage(byIp) };
+  const byEmail = await rateLimit(`login:email:${emailKey}`, 10, 600);
+  if (!byEmail.ok) return { success: false, error: tooManyMessage(byEmail) };
+
   const user = await prisma.user.findUnique({ where: { email } });
 
   if (!user || !user.password) {
-    await prisma.loginEvent.create({ data: { email, success: false, userAgent } });
+    await prisma.loginEvent.create({ data: { email, success: false, userAgent, ip } });
     return { success: false, error: "Invalid email or password." };
   }
 
@@ -93,6 +104,16 @@ export async function requestLoginOtp(email: string, password: string): Promise<
     }
   }
 
+  // Optional IP restriction for Agency Admins (set on the Security page).
+  if (user.role === "AGENCY_ADMIN" && user.agencyId && process.env.DISABLE_IP_ALLOWLIST !== "true") {
+    const ag = await prisma.agency.findUnique({ where: { id: user.agencyId }, select: { adminIpAllowlist: true } });
+    const list = ag?.adminIpAllowlist ?? [];
+    if (list.length > 0 && !ipMatches(ip, list)) {
+      await prisma.loginEvent.create({ data: { userId: user.id, email, success: false, userAgent, ip } });
+      return { success: false, error: "Admin sign-in is only allowed from your agency's approved network." };
+    }
+  }
+
   // Auto-lock: if this account has already hit the failed-attempt threshold
   // within the window, refuse the attempt outright — don't even check the
   // password — until the window rolls past the most recent failure.
@@ -114,7 +135,7 @@ export async function requestLoginOtp(email: string, password: string): Promise<
 
   const isValid = await bcrypt.compare(password, user.password);
   if (!isValid) {
-    await prisma.loginEvent.create({ data: { userId: user.id, email, success: false, userAgent } });
+    await prisma.loginEvent.create({ data: { userId: user.id, email, success: false, userAgent, ip } });
 
     // Alert agency admins after repeated failures in a short window.
     const since = new Date(Date.now() - FAILED_LOGIN_WINDOW_MINUTES * 60 * 1000);
@@ -143,7 +164,7 @@ export async function requestLoginOtp(email: string, password: string): Promise<
     return { success: false, error: "Invalid email or password." };
   }
 
-  await prisma.loginEvent.create({ data: { userId: user.id, email, success: true, userAgent } });
+  await prisma.loginEvent.create({ data: { userId: user.id, email, success: true, userAgent, ip } });
 
   // Trusted device? Skip OTP entirely.
   const cookieStore = await cookies();
@@ -153,6 +174,7 @@ export async function requestLoginOtp(email: string, password: string): Promise<
     const trusted = await prisma.trustedDevice.findUnique({ where: { tokenHash } });
     if (trusted && trusted.userId === user.id && trusted.expiresAt > new Date()) {
       await prisma.trustedDevice.update({ where: { id: trusted.id }, data: { lastUsedAt: new Date() } });
+      await issueLoginTicket(user.id);
       return { success: true, skipOtp: true };
     }
   }
@@ -171,7 +193,20 @@ export async function requestLoginOtp(email: string, password: string): Promise<
     data: { userId: user.id, code, purpose: "LOGIN", expiresAt },
   });
 
-  return { success: true, otpCode: code, method: "email" };
+  // Email the code. It is only shown on screen if email could not be sent
+  // AND ALLOW_ONSCREEN_OTP=true is set (temporary escape hatch while email
+  // is being set up) — otherwise anyone who knows a password could log in
+  // without ever having access to the mailbox.
+  const { sent } = await sendLoginOtpEmail(user.email, code);
+  if (sent) return { success: true, method: "email" };
+
+  if (process.env.ALLOW_ONSCREEN_OTP === "true") {
+    return { success: true, otpCode: code, method: "email" };
+  }
+  return {
+    success: false,
+    error: "We couldn't send your verification email. Please try again, or contact your admin.",
+  };
 }
 
 /**
@@ -189,6 +224,13 @@ export async function verifyLoginOtp(
   code: string,
   rememberDevice?: boolean
 ): Promise<OtpVerifyResult> {
+  // Brute-force guard: a 6-digit code has only a million combinations.
+  const ip = await getClientIp();
+  const byEmail = await rateLimit(`otp:email:${email.trim().toLowerCase()}`, 5, 600);
+  if (!byEmail.ok) return { success: false, error: tooManyMessage(byEmail) };
+  const byIp = await rateLimit(`otp:ip:${ip}`, 20, 600);
+  if (!byIp.ok) return { success: false, error: tooManyMessage(byIp) };
+
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user) {
     return { success: false, error: "Invalid or expired code." };
@@ -212,6 +254,9 @@ export async function verifyLoginOtp(
     await prisma.otpCode.update({ where: { id: otp.id }, data: { usedAt: new Date() } });
   }
 
+  // Second factor passed — allow the follow-up signIn() for the next 2 minutes.
+  await issueLoginTicket(user.id);
+
   // Reaching here always means this was NOT a trusted device (those skip
   // OTP entirely in requestLoginOtp) — so this is exactly a "new device"
   // login, worth alerting the account owner about.
@@ -225,6 +270,11 @@ export async function verifyLoginOtp(
       message: `A new sign-in was verified from ${describeUserAgent(userAgent)}. If this wasn't you, change your password right away.`,
     },
   });
+
+  // Also email the owner (in-app alerts are easy to miss).
+  const fwd = headersList.get("x-forwarded-for");
+  const clientIp = (fwd ? fwd.split(",")[0].trim() : headersList.get("x-real-ip")) ?? "unknown";
+  sendNewLoginEmail(user.email, describeUserAgent(userAgent), clientIp).catch(() => {});
 
   if (rememberDevice) {
     const rawToken = generateDeviceToken();

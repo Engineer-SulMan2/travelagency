@@ -1,3 +1,4 @@
+import { decryptField } from "@/lib/field-crypto";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -26,7 +27,7 @@ export default async function AdminCustomersPage() {
     fullName: c.fullName,
     phone: c.phone,
     email: c.email,
-    passportNumber: c.passportNumber,
+    passportNumber: decryptField(c.passportNumber),
     dateOfBirth: c.dateOfBirth ? c.dateOfBirth.toISOString().slice(0, 10) : null,
     notes: c.notes,
     tags: c.tags,

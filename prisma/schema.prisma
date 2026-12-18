@@ -86,6 +86,10 @@ model Agency {
   logoUrl String? @db.Text
 
   businessHours       String?
+
+  // Security: when non-empty, Agency Admins can only sign in / use the admin
+  // area from these IPs (exact addresses or IPv4 CIDR ranges).
+  adminIpAllowlist String[] @default([])
   termsAndConditions  String? @db.Text
 
   // Bookings with totalAmount >= this require admin approval before being
@@ -205,6 +209,7 @@ model User {
   mutedNotificationTypes NotificationType[] @default([])
 
   notifications  Notification[]
+  activeSessions ActiveSession[]
   activityLogs   ActivityLog[]
   customers      Customer[]
   trustedDevices TrustedDevice[]
@@ -707,11 +712,14 @@ model ActivityLog {
   agencyId    String?
   action      String // short machine-readable code, e.g. "SUB_AGENT_CREATED"
   description String // human-readable summary shown in the UI
+  ip          String? // request IP, when known
+  details     Json? // optional structured before/after values
 
   createdAt DateTime @default(now())
 
   @@index([actorId])
   @@index([agencyId])
+  @@index([agencyId, createdAt])
   @@map("activity_logs")
 }
 
@@ -729,6 +737,7 @@ model Customer {
   email          String?
   passportNumber String?
   dateOfBirth    DateTime? @db.Date
+  passportHash   String? // blind index for exact-match search (see src/lib/field-crypto.ts)
   notes          String?
     tags           String[] @default([])
   loyaltyPoints  Int      @default(0)
@@ -740,6 +749,7 @@ model Customer {
 
   @@index([agencyId])
   @@index([createdById])
+  @@index([passportHash])
   @@map("customers")
 }
 
@@ -807,6 +817,7 @@ model LoginEvent {
   email     String
   success   Boolean
   userAgent String?
+  ip        String?
   createdAt DateTime @default(now())
 
   @@index([userId])
@@ -1093,6 +1104,11 @@ model PortalLink {
   customerPhone  String?
   reminderSentAt DateTime?
 
+  // Security: optional PIN (stored as a hash) and an expiry date.
+  // expiresAt null = never expires (links made before this feature).
+  pinHash   String?
+  expiresAt DateTime?
+
   documents PortalDocument[]
 
   @@unique([productType, bookingId])
@@ -1246,4 +1262,35 @@ model Branch {
 
   @@index([agencyId])
   @@map("branches")
+}
+
+// -------------------- Security: rate limiting --------------------
+// Fixed-window counters (login, OTP, password reset, register, portal upload).
+// See src/lib/rate-limit.ts.
+
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+  @@map("rate_limits")
+}
+
+// -------------------- Security: active sessions --------------------
+// One row per sign-in. The JWT carries the row id (sid); revoking the row
+// ends that session within a minute. See src/lib/auth.ts.
+
+model ActiveSession {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent  String?
+  ip         String?
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  revokedAt  DateTime?
+
+  @@index([userId])
+  @@map("active_sessions")
 }

@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { logActivity } from "@/lib/activity-log";
 
 export type ChangePasswordState = { error?: string; success?: boolean };
 
@@ -49,6 +50,20 @@ export async function changePassword(
 
   const hashed = await bcrypt.hash(parsed.data.newPassword, 10);
   await prisma.user.update({ where: { id: user.id }, data: { password: hashed } });
+
+  // A changed password signs out every OTHER device (keep this one).
+  const sid = (session.user as { sid?: string }).sid;
+  await prisma.activeSession.updateMany({
+    where: { userId: user.id, revokedAt: null, ...(sid ? { id: { not: sid } } : {}) },
+    data: { revokedAt: new Date() },
+  });
+  await prisma.trustedDevice.deleteMany({ where: { userId: user.id } });
+  await logActivity(prisma, {
+    actorId: user.id,
+    agencyId: user.agencyId,
+    action: "PASSWORD_CHANGED",
+    description: `${user.name} changed their password`,
+  });
 
   return { success: true };
 }

@@ -53,6 +53,17 @@ export function CreatePayoutForm() {
           <DatePicker value={periodEnd} onChange={setPeriodEnd} min={periodStart} max={new Date().toISOString().slice(0, 10)} />
         </div>
 
+        <div className="w-52">
+          <label className="mb-1.5 block text-xs font-medium text-slate-500">Your password (to confirm)</label>
+          <input
+            name="confirmPassword"
+            type="password"
+            required
+            autoComplete="current-password"
+            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+          />
+        </div>
+
         <button
           type="submit"
           disabled={pending}

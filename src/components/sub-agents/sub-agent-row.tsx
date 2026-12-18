@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Save, Ban, CheckCircle, BarChart2, Trash2, ShieldOff, Lock, Unlock } from "lucide-react";
+import { usePasswordConfirm } from "@/components/security/password-confirm-modal";
 import { updateSubAgentSettings, toggleSubAgentStatus, deleteSubAgent, toggleWalletLock } from "@/lib/actions/sub-agents";
 import { forceSignOutUser } from "@/lib/actions/security";
 import type { SubAgentRow } from "@/types/sub-agent";
@@ -17,6 +18,7 @@ export function SubAgentRowItem({ agent, currency = "PKR" }: { agent: SubAgentRo
   const [commissionPct, setCommissionPct] = useState(agent.commissionPct);
   const [creditLimit, setCreditLimit] = useState(agent.creditLimit);
   const [saving, setSaving] = useState(false);
+  const [askPassword, passwordModal] = usePasswordConfirm();
   const [togglingStatus, setTogglingStatus] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -48,9 +50,11 @@ export function SubAgentRowItem({ agent, currency = "PKR" }: { agent: SubAgentRo
       )
     )
       return;
+    const pw = await askPassword(`Permanently delete ${agent.name}`);
+    if (!pw) return;
     setDeleting(true);
     setError(null);
-    const res = await deleteSubAgent(agent.id);
+    const res = await deleteSubAgent(agent.id, pw);
     setDeleting(false);
     if (res.error) {
       setError(res.error);
@@ -214,6 +218,7 @@ export function SubAgentRowItem({ agent, currency = "PKR" }: { agent: SubAgentRo
           </button>
         </div>
         {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+        {passwordModal}
       </td>
     </tr>
   );

@@ -2,14 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Copy, Check, MessageCircle, Trash2, Download } from "lucide-react";
+import { X, Copy, Check, MessageCircle, Trash2, Download, Lock } from "lucide-react";
 import {
   getOrCreatePortalLink,
   revokePortalLink,
   getPortalDocuments,
   deletePortalDocument,
   sendPortalOnWhatsApp,
+  getPortalSecurity,
+  setPortalSecurity,
   type PortalDocumentRow,
+  type PortalSecurity,
 } from "@/lib/actions/portal";
 import type { BookingSummary } from "@/types/booking-summary";
 
@@ -22,6 +25,11 @@ export function SharePortalModal({ booking, onClose }: { booking: BookingSummary
   const [phone, setPhone] = useState("");
   const [waBusy, setWaBusy] = useState(false);
   const [waMsg, setWaMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [sec, setSec] = useState<PortalSecurity | null>(null);
+  const [pin, setPin] = useState("");
+  const [expiry, setExpiry] = useState("keep");
+  const [secBusy, setSecBusy] = useState(false);
+  const [secMsg, setSecMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   async function load() {
     const [link, list] = await Promise.all([
@@ -31,6 +39,7 @@ export function SharePortalModal({ booking, onClose }: { booking: BookingSummary
     if (link.error || !link.token) return setError(link.error ?? "Could not create link");
     setUrl(`${window.location.origin}/portal/${link.token}`);
     setDocs(list);
+    setSec(await getPortalSecurity(booking.type, booking.id));
   }
 
   useEffect(() => {
@@ -57,6 +66,18 @@ export function SharePortalModal({ booking, onClose }: { booking: BookingSummary
     const res = await sendPortalOnWhatsApp(booking.type, booking.id, phone);
     setWaBusy(false);
     setWaMsg(res.error ? { ok: false, text: res.error } : { ok: true, text: "Sent! A reminder will also go out 3 days before travel." });
+  }
+
+  async function saveSecurity(opts: { pin?: string; expiryDays?: number }) {
+    setSecBusy(true);
+    setSecMsg(null);
+    const res = await setPortalSecurity(booking.type, booking.id, opts);
+    setSecBusy(false);
+    if (res.error) return setSecMsg({ ok: false, text: res.error });
+    setSec(await getPortalSecurity(booking.type, booking.id));
+    setPin("");
+    setExpiry("keep");
+    setSecMsg({ ok: true, text: "Saved" });
   }
 
   async function removeDoc(id: string) {
@@ -141,6 +162,65 @@ export function SharePortalModal({ booking, onClose }: { booking: BookingSummary
             {waMsg && (
               <p className={`mt-2 text-xs ${waMsg.ok ? "text-emerald-700" : "text-red-600"}`}>{waMsg.text}</p>
             )}
+          </div>
+        )}
+
+        {url && (
+          <div className="mt-5 rounded-xl border border-slate-200 p-3">
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+              <Lock className="h-4 w-4 text-indigo-600" /> Link security
+            </p>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {sec?.hasPin ? "A PIN is set — tell the customer the PIN separately (not in the same message as the link)." : "No PIN yet. Anyone with the link can open it."}
+              {" "}
+              {sec?.expiresAt ? `Expires ${new Date(sec.expiresAt).toLocaleDateString("en-GB")}.` : "Never expires."}
+            </p>
+            <div className="mt-2 flex gap-2">
+              <input
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
+                inputMode="numeric"
+                placeholder="4-8 digit PIN"
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-400"
+              />
+              <button
+                onClick={() => saveSecurity({ pin })}
+                disabled={secBusy || pin.length < 4}
+                className="rounded-xl bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-40"
+              >
+                {sec?.hasPin ? "Change PIN" : "Set PIN"}
+              </button>
+              {sec?.hasPin && (
+                <button
+                  onClick={() => saveSecurity({ pin: "" })}
+                  disabled={secBusy}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+            <div className="mt-2 flex gap-2">
+              <select
+                value={expiry}
+                onChange={(e) => setExpiry(e.target.value)}
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none"
+              >
+                <option value="keep">Expiry: keep as is</option>
+                <option value="7">Expires in 7 days</option>
+                <option value="30">Expires in 30 days</option>
+                <option value="90">Expires in 90 days</option>
+                <option value="0">Never expires</option>
+              </select>
+              <button
+                onClick={() => saveSecurity({ expiryDays: Number(expiry) })}
+                disabled={secBusy || expiry === "keep"}
+                className="rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                Apply
+              </button>
+            </div>
+            {secMsg && <p className={`mt-2 text-xs ${secMsg.ok ? "text-emerald-700" : "text-red-600"}`}>{secMsg.text}</p>}
           </div>
         )}
 

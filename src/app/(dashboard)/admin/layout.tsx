@@ -1,25 +1,49 @@
-import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { DashboardShell } from "@/components/dashboard-shell";
+import { ChangePasswordForm } from "@/components/security/change-password-form";
+import { AuthenticatorSetup } from "@/components/security/authenticator-setup";
+import { SecurityPanel } from "@/components/security/security-panel";
+import { TeamSecurityPanel } from "@/components/security/team-security-panel";
+import { ActiveSessions } from "@/components/security/active-sessions";
+import { IpAllowlist } from "@/components/security/ip-allowlist";
 
-export default async function AdminLayout({ children }: { children: React.ReactNode }) {
+export default async function AdminSecurityPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ setup2fa?: string }>;
+}) {
+  const { setup2fa } = await searchParams;
   const session = await auth();
-  if (!session) redirect("/login");
-
-  const user = await prisma.user.findUnique({ where: { id: session.user.id } });
-  const agency = user?.agencyId
-    ? await prisma.agency.findUnique({ where: { id: user.agencyId }, select: { logoUrl: true } })
-    : null;
+  const isSuperAdmin = session?.user.role === "SUPER_ADMIN";
 
   return (
-    <DashboardShell
-      role={session.user.role}
-      userName={session.user.name ?? session.user.email ?? ""}
-      avatarUrl={user?.image}
-      logoUrl={agency?.logoUrl}
-    >
-      {children}
-    </DashboardShell>
+    <div>
+      <h1 className="mb-1 text-2xl font-semibold tracking-tight text-slate-900">Security</h1>
+      <p className="mb-6 text-sm text-slate-500">
+        Change your password, manage trusted devices, and review sign-in activity across your agency.
+      </p>
+      {setup2fa && (
+        <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          For your agency&apos;s safety, admin accounts must use an authenticator app. Set it up below to continue.
+        </div>
+      )}
+      <div className="mb-4">
+        <ChangePasswordForm />
+      </div>
+      <div className="mb-4">
+        <AuthenticatorSetup />
+      </div>
+      <div className="mb-4">
+        <ActiveSessions />
+      </div>
+      <div className="mb-4">
+        <SecurityPanel />
+      </div>
+      {session?.user.role === "AGENCY_ADMIN" && (
+        <div className="mb-4">
+          <IpAllowlist />
+        </div>
+      )}
+      {!isSuperAdmin && <TeamSecurityPanel />}
+    </div>
   );
 }

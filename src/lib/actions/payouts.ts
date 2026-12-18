@@ -6,6 +6,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { recordWalletTransaction } from "@/lib/wallet";
 import { logActivity } from "@/lib/activity-log";
+import { checkPassword } from "@/lib/reauth";
 import { Role } from "@prisma/client";
 
 export type PayoutState = { error?: string; success?: boolean };
@@ -26,6 +27,9 @@ export async function createPayoutBatch(
 
   const admin = await prisma.user.findUnique({ where: { id: session.user.id } });
   if (!admin?.agencyId) return { error: "No agency associated with this account" };
+
+  const pwError = await checkPassword(admin.id, formData.get("confirmPassword"));
+  if (pwError) return { error: pwError };
 
   const parsed = schema.safeParse({
     periodStart: formData.get("periodStart"),

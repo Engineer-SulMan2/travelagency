@@ -1,6 +1,7 @@
 import { ChangePasswordForm } from "@/components/security/change-password-form";
 import { AuthenticatorSetup } from "@/components/security/authenticator-setup";
 import { SecurityPanel } from "@/components/security/security-panel";
+import { ActiveSessions } from "@/components/security/active-sessions";
 
 export default function AgentSecurityPage() {
   return (
@@ -14,6 +15,9 @@ export default function AgentSecurityPage() {
       </div>
       <div className="mb-4">
         <AuthenticatorSetup />
+      </div>
+      <div className="mb-4">
+        <ActiveSessions />
       </div>
       <SecurityPanel />
     </div>

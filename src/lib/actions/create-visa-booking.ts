@@ -1,5 +1,6 @@
 "use server";
 
+import { encryptField } from "@/lib/field-crypto";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -106,7 +107,7 @@ export async function createVisaBooking(
         applicants,
         travelDate: new Date(travelDate),
         leadApplicantName,
-        passportNumber,
+        passportNumber: encryptField(passportNumber) as string,
         netFare,
         markupPct,
         markupAmount: pricing.markupAmount,

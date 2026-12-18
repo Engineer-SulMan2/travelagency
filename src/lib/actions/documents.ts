@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-log";
+import { validateDataUrl } from "@/lib/upload-validation";
 import { Role } from "@prisma/client";
 
 export type DocumentActionState = { error?: string; success?: boolean };
@@ -34,6 +35,9 @@ export async function uploadSubAgentDocument(
     return { error: "File is too large — please keep it under ~3MB." };
   }
   if (!name.trim()) return { error: "Give the document a name" };
+  const check = validateDataUrl(fileData, 3 * 1024 * 1024);
+  if (!check.ok) return { error: check.error };
+  fileType = check.mime; // trust the file's real type, not what the browser claimed
 
   await prisma.$transaction(async (tx) => {
     await tx.subAgentDocument.create({
@@ -89,6 +93,9 @@ export async function uploadMyDocument(
     return { error: "File is too large — please keep it under ~3MB." };
   }
   if (!name.trim()) return { error: "Give the document a name" };
+  const check = validateDataUrl(fileData, 3 * 1024 * 1024);
+  if (!check.ok) return { error: check.error };
+  fileType = check.mime; // trust the file's real type, not what the browser claimed
 
   await prisma.subAgentDocument.create({
     data: {

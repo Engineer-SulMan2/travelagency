@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-log";
+import { checkPassword } from "@/lib/reauth";
 import { Role, UserStatus } from "@prisma/client";
 
 // Role[] explicit type set ki hai taake TypeScript type mismatch fail na kare
@@ -130,6 +131,11 @@ export async function updateSubAgentSettings(input: {
       actorId: admin.id,
       agencyId: admin.agencyId,
       action: "SUB_AGENT_MARKUP_UPDATED",
+      details: {
+        targetUserId: target.id,
+        before: { markupPct: Number(target.defaultMarkupPct), commissionPct: Number(target.commissionPct), creditLimit: Number(target.creditLimit) },
+        after: { markupPct: parsed.data.markupPct, commissionPct: parsed.data.commissionPct, creditLimit: parsed.data.creditLimit },
+      },
       description: `${admin.name} updated ${target.name}'s rate: markup ${Number(target.defaultMarkupPct)}% → ${parsed.data.markupPct}%, commission ${Number(target.commissionPct)}% → ${parsed.data.commissionPct}%, credit limit PKR ${Number(target.creditLimit).toLocaleString("en-PK")} → PKR ${parsed.data.creditLimit.toLocaleString("en-PK")}`,
     });
   });
@@ -264,8 +270,11 @@ export async function updateAgencyDefaultMarkup(
 
 // -------------------- Permanent delete (Agency Admin) --------------------
 
-export async function deleteSubAgent(userId: string): Promise<SubAgentFormState> {
+export async function deleteSubAgent(userId: string, confirmPassword?: string): Promise<SubAgentFormState> {
   const admin = await requireAgencyAdmin();
+
+  const pwError = await checkPassword(admin.id, confirmPassword);
+  if (pwError) return { error: pwError };
 
   const target = await prisma.user.findUnique({ where: { id: userId } });
   if (

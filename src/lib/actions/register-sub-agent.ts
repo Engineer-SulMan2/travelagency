@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { Role, UserStatus } from "@prisma/client";
 import { logActivity } from "@/lib/activity-log";
+import { rateLimit, getClientIp, tooManyMessage } from "@/lib/rate-limit";
 
 const schema = z.object({
   agencyId: z.string().min(1, "Please select an agency"),
@@ -19,6 +20,9 @@ export async function registerSubAgent(
   _prevState: RegisterSubAgentState,
   formData: FormData
 ): Promise<RegisterSubAgentState> {
+  const limited = await rateLimit(`register-agent:ip:${await getClientIp()}`, 5, 3600);
+  if (!limited.ok) return { error: tooManyMessage(limited) };
+
   const parsed = schema.safeParse({
     agencyId: formData.get("agencyId"),
     name: formData.get("name"),
