@@ -19,13 +19,14 @@ type BookingStore = {
   selectedFlight: FlightResult | null;
   passengers: PassengerDraft[];
   bookingRef: string | null;
+  bookingId: string | null;
 
   setSearchParams: (params: FlightSearchParams) => void;
   setResults: (results: FlightResult[]) => void;
   selectFlight: (flight: FlightResult) => void;
   setPassengers: (passengers: PassengerDraft[]) => void;
   goToReview: () => void;
-  confirmBooking: (bookingRef: string) => void;
+  confirmBooking: (bookingRef: string, bookingId?: string) => void;
   backToResults: () => void;
   reset: () => void;
 };
@@ -48,6 +49,7 @@ export const useBookingStore = create<BookingStore>((set, get) => ({
   selectedFlight: null,
   passengers: [],
   bookingRef: null,
+  bookingId: null,
 
   setSearchParams: (params) => set({ searchParams: params }),
   setResults: (results) => set({ results }),
@@ -65,7 +67,7 @@ export const useBookingStore = create<BookingStore>((set, get) => ({
 
   goToReview: () => set({ step: "review" }),
 
-  confirmBooking: (bookingRef) => set({ step: "confirmed", bookingRef }),
+  confirmBooking: (bookingRef, bookingId) => set({ step: "confirmed", bookingRef, bookingId: bookingId ?? null }),
 
   backToResults: () => set({ step: "search", selectedFlight: null }),
 
@@ -77,5 +79,6 @@ export const useBookingStore = create<BookingStore>((set, get) => ({
       selectedFlight: null,
       passengers: [],
       bookingRef: null,
+      bookingId: null,
     }),
 }));

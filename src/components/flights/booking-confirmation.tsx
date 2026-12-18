@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Check } from "lucide-react";
+import { Check, Download, FileText } from "lucide-react";
 import type { FlightResult } from "@/types/flight";
 import type { PassengerDraft } from "@/stores/booking-store";
 
@@ -21,12 +21,14 @@ function Row({ label, value }: { label: string; value: string }) {
 
 export function BookingConfirmation({
   bookingRef,
+  bookingId,
   flight,
   passengers,
   markupPct,
   onNewSearch,
 }: {
   bookingRef: string;
+  bookingId: string | null;
   flight: FlightResult | null;
   passengers: PassengerDraft[];
   markupPct: number;
@@ -51,9 +53,31 @@ export function BookingConfirmation({
         <p className="mt-1 text-sm text-slate-600">Booking reference</p>
         <p className="mt-1 font-mono text-2xl font-bold tracking-widest text-indigo-900">{bookingRef}</p>
         <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+          {bookingId && (
+            <>
+              <a
+                href={`/trip-summary/flight/${bookingId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+              >
+                <Download className="h-4 w-4" />
+                Download ticket
+              </a>
+              <a
+                href={`/invoice/flight/${bookingId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+              >
+                <FileText className="h-4 w-4" />
+                Invoice
+              </a>
+            </>
+          )}
           <Link
             href={bookingsHref}
-            className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+            className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
           >
             View bookings
           </Link>

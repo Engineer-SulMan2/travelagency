@@ -12,3 +12,7 @@ Phir: git add . ; git commit -m "flights design" ; git pull origin main ; git pu
 TEST: Flights kholo -> search -> Select -> passenger details (right side summary) -> Review (Confirm booking summary ke andar) -> Confirmed (View bookings / Search another flight).
 Nahi badla: search form, results cards aur filters wahi hain.
 Design mein jo Download ticket / WhatsApp share / wallet balance tha woh abhi nahi lagaya (data/feature app mein nahi hai).
+
+UPDATE: "Download ticket" button
+  src/stores/booking-store.ts (booking id save hota hai) aur booking-confirmation.tsx / flight-booking-flow.tsx update hui hain.
+  Confirmed screen par: "Download ticket" (trip summary page, wahan "Print / Save as PDF" dabao), "Invoice", "View bookings", "Search another flight".

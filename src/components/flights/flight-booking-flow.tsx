@@ -72,6 +72,7 @@ export function FlightBookingFlow({ markupPct }: { markupPct: number }) {
     selectedFlight,
     passengers,
     bookingRef,
+    bookingId,
     setSearchParams,
     setResults,
     selectFlight,
@@ -106,7 +107,7 @@ export function FlightBookingFlow({ markupPct }: { markupPct: number }) {
       if (!selectedFlight) throw new Error("No flight selected");
       return createBooking(selectedFlight, passengers);
     },
-    onSuccess: (data) => confirmBooking(data.bookingRef),
+    onSuccess: (data) => confirmBooking(data.bookingRef, data.id),
   });
 
   function handleSearch(params: FlightSearchParams) {
@@ -182,6 +183,7 @@ export function FlightBookingFlow({ markupPct }: { markupPct: number }) {
       {step === "confirmed" && bookingRef && (
         <BookingConfirmation
           bookingRef={bookingRef}
+          bookingId={bookingId}
           flight={selectedFlight}
           passengers={passengers}
           markupPct={markupPct}
