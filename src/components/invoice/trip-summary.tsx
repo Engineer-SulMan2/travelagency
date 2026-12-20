@@ -29,6 +29,15 @@ export function TripSummary({ data }: { data: TripSummaryData }) {
       </div>
 
       <div className="p-8">
+        {data.pnr && (
+          <div className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-indigo-500">Airline booking reference (PNR)</p>
+            <p className="mt-1 font-mono text-2xl font-bold tracking-[0.2em] text-slate-900">{data.pnr}</p>
+            {data.ticketNumbers && data.ticketNumbers.length > 0 && (
+              <p className="mt-2 font-mono text-xs text-slate-500">E-ticket: {data.ticketNumbers.join(", ")}</p>
+            )}
+          </div>
+        )}
         <div className="rounded-xl bg-slate-50 p-4">
           <p className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-slate-400">
             <User className="h-3 w-3" /> Traveler(s)

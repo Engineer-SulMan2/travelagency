@@ -11,6 +11,8 @@ export type BookingSummary = {
   bookedBy: string; // agent/admin name — useful in the agency-wide admin view
   totalAmount: number;
   createdAt: string; // ISO
+  pnr?: string | null; // flights only: airline booking reference
+  ticketNumbers?: string[];
 
   // Raw date fields for the "Amend booking" flow (Phase 9). Flight/Package/Visa
   // carry a single amendable date; Hotel carries a check-in/check-out pair.

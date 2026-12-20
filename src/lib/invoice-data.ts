@@ -76,6 +76,8 @@ async function buildInvoiceData(
       stampUrl: agency.stampUrl,
       policyText: agency.flightCancellationPolicy,
       qrCodeUrl: await generateVerifyQrDataUrl(booking.bookingRef),
+      pnr: booking.pnr,
+      ticketNumbers: booking.ticketNumbers,
       bookedBy: booking.user.name,
       travelerNames: booking.passengers.map((p) => `${p.title} ${p.firstName} ${p.lastName}`),
       lineItems: [

@@ -49,6 +49,8 @@ export async function getUnifiedBookings(scope: Scope): Promise<BookingSummary[]
     totalAmount: Number(b.totalAmount),
     createdAt: b.createdAt.toISOString(),
     amendableDate: isoDate(b.departureAt),
+    pnr: b.pnr,
+    ticketNumbers: b.ticketNumbers,
   }));
 
   const hotelRows: BookingSummary[] = hotels.map((b) => ({

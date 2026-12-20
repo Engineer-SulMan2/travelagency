@@ -82,6 +82,8 @@ export default async function InvoicePage({
       termsAndConditions: agency.termsAndConditions,
       stampUrl: agency.stampUrl,
       policyText: agency.flightCancellationPolicy,
+      pnr: booking.pnr,
+      ticketNumbers: booking.ticketNumbers,
       bookedBy: booking.user.name,
       travelerNames: booking.passengers.map((p) => `${p.title} ${p.firstName} ${p.lastName}`),
       lineItems: [

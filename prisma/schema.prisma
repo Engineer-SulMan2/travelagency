@@ -309,6 +309,14 @@ model Booking {
   approvedAt   DateTime?
   invoiceNumber Int?
 
+  // Airline / supplier ticketing details. Filled by a live supplier
+  // integration, or typed in by an admin after issuing the ticket elsewhere.
+  pnr             String? // airline / GDS booking reference
+  ticketNumbers   String[] @default([])
+  supplierName    String? // e.g. "Sabre", "Duffel", "PIA direct"
+  supplierOrderId String?
+  ticketedAt      DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

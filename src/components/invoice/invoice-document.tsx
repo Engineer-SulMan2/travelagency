@@ -16,6 +16,8 @@ export type InvoiceData = {
   policyText?: string | null;
   termsAndConditions?: string | null;
   qrCodeUrl?: string | null;
+  pnr?: string | null; // airline booking reference (flights)
+  ticketNumbers?: string[];
   bookedBy: string;
   travelerNames: string[];
   lineItems: LineItem[];
@@ -85,6 +87,18 @@ export function InvoiceDocument({ data }: { data: InvoiceData }) {
             <div className="text-right">
               <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">Traveler(s)</p>
               <p className="mt-0.5 font-medium text-slate-900">{data.travelerNames.join(", ")}</p>
+            </div>
+          )}
+          {data.pnr && (
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">Airline PNR</p>
+              <p className="mt-0.5 font-mono text-base font-semibold tracking-widest text-slate-900">{data.pnr}</p>
+            </div>
+          )}
+          {data.ticketNumbers && data.ticketNumbers.length > 0 && (
+            <div className="text-right">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">E-ticket number(s)</p>
+              <p className="mt-0.5 font-mono text-xs font-medium text-slate-900">{data.ticketNumbers.join(", ")}</p>
             </div>
           )}
         </div>

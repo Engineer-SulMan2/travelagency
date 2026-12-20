@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { DatePicker } from "@/components/ui/date-picker";
 import { AmendBookingModal } from "@/components/bookings/amend-booking-modal";
 import { BookingNotesModal } from "@/components/bookings/booking-notes-modal";
+import { TicketingModal } from "@/components/bookings/ticketing-modal";
 import { CancelBookingModal } from "@/components/bookings/cancel-booking-modal";
 import { SharePortalModal } from "@/components/bookings/share-portal-modal";
 import { RequestChangeModal } from "@/components/bookings/request-change-modal";
@@ -75,6 +76,7 @@ export function BookingsTable({
   const requestMode = !showBookedBy;
   const [amendingBooking, setAmendingBooking] = useState<BookingSummary | null>(null);
   const [notesBooking, setNotesBooking] = useState<BookingSummary | null>(null);
+  const [ticketingBooking, setTicketingBooking] = useState<BookingSummary | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkCancelling, setBulkCancelling] = useState(false);
 
@@ -90,7 +92,7 @@ export function BookingsTable({
 
         const q = searchQuery.trim().toLowerCase();
         if (q) {
-          const haystack = `${b.bookingRef} ${b.title} ${b.subtitle} ${b.bookedBy}`.toLowerCase();
+          const haystack = `${b.bookingRef} ${b.pnr ?? ""} ${b.title} ${b.subtitle} ${b.bookedBy}`.toLowerCase();
           if (!haystack.includes(q)) return false;
         }
 
@@ -344,6 +346,9 @@ export function BookingsTable({
                     <td className="py-3.5 pr-4">
                       <p className="text-slate-900">{b.title}</p>
                       <p className="text-xs text-slate-400">{b.subtitle}</p>
+                      {b.type === "FLIGHT" && b.pnr && (
+                        <p className="mt-0.5 font-mono text-xs font-semibold tracking-wider text-indigo-600">PNR {b.pnr}</p>
+                      )}
                     </td>
                     {showBookedBy && <td className="py-3.5 pr-4 text-slate-700">{b.bookedBy}</td>}
                     <td className="py-3.5 pr-4 text-slate-500">{formatDate(b.createdAt)}</td>
@@ -400,6 +405,14 @@ export function BookingsTable({
                           >
                             <Building2 className="h-3.5 w-3.5" /> Voucher
                           </Link>
+                        )}
+                        {b.type === "FLIGHT" && b.status !== "CANCELLED" && !requestMode && (
+                          <button
+                            onClick={() => setTicketingBooking(b)}
+                            className="flex items-center gap-1 rounded-lg border border-indigo-200 px-3 py-1.5 text-xs font-medium text-indigo-600 transition hover:bg-indigo-50"
+                          >
+                            <Ticket className="h-3.5 w-3.5" /> {b.pnr ? "Edit PNR" : "Add PNR"}
+                          </button>
                         )}
                         <button
                           onClick={() => setNotesBooking(b)}
@@ -462,6 +475,15 @@ export function BookingsTable({
         <AmendBookingModal booking={amendingBooking} onClose={() => setAmendingBooking(null)} />
       )}
 
+      {ticketingBooking && (
+        <TicketingModal
+          bookingId={ticketingBooking.id}
+          bookingRef={ticketingBooking.bookingRef}
+          pnr={ticketingBooking.pnr ?? null}
+          ticketNumbers={ticketingBooking.ticketNumbers ?? []}
+          onClose={() => setTicketingBooking(null)}
+        />
+      )}
       {notesBooking && (
         <BookingNotesModal
           productType={notesBooking.type}

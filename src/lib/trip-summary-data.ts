@@ -9,6 +9,8 @@ export type TripSummaryData = {
   description: string;
   travelerNames: string[];
   bookedBy: string;
+  pnr?: string | null;
+  ticketNumbers?: string[];
 };
 
 // A friendly, customer-facing version of the invoice — same underlying
@@ -30,5 +32,7 @@ export async function getTripSummaryData(
     description: invoice.lineItems[0]?.description ?? "",
     travelerNames: invoice.travelerNames,
     bookedBy: invoice.bookedBy,
+    pnr: invoice.pnr ?? null,
+    ticketNumbers: invoice.ticketNumbers ?? [],
   };
 }
