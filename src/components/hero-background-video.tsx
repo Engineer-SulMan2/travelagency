@@ -24,7 +24,7 @@ export function HeroBackgroundVideo() {
         <source src={VIDEOS[index]} type="video/mp4" />
       </video>
       {/* Dark wash so white hero text stays readable over any clip */}
-      <div className="absolute inset-0 bg-[#0B1120]/75" />
+      <div className="absolute inset-0 bg-gradient-to-b from-[#0B1120]/55 to-[#0B1120]/80" />
     </>
   );
 }
