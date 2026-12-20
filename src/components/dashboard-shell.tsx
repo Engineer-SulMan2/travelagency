@@ -244,7 +244,7 @@ function SidebarContent({
           <img
             src={logoUrl}
             alt="Agency logo"
-            className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-sm ring-1 ring-slate-100"
+            className="h-9 w-9 shrink-0 rounded-xl bg-white object-contain shadow-sm ring-1 ring-slate-100"
           />
         ) : (
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-sm shadow-indigo-200">
@@ -356,7 +356,7 @@ export function DashboardShell({
         <div className="flex items-center gap-2">
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUrl} alt="Agency logo" className="h-7 w-7 rounded-lg object-cover" />
+            <img src={logoUrl} alt="Agency logo" className="h-7 w-7 rounded-lg bg-white object-contain" />
           ) : (
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600">
               <PlaneTakeoff className="h-3.5 w-3.5 text-white" />

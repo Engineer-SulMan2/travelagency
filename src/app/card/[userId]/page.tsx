@@ -31,7 +31,7 @@ export default async function DigitalCardPage({ params }: { params: Promise<{ us
               <img
                 src={user.agency.logoUrl}
                 alt=""
-                className="mx-auto mb-3 h-14 w-14 rounded-xl object-cover shadow-sm"
+                className="mx-auto mb-3 h-14 w-14 rounded-xl bg-white object-contain p-0.5 shadow-sm"
               />
             ) : (
               <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-xl bg-white/15">

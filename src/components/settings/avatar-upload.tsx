@@ -76,13 +76,13 @@ export function AvatarUpload({
         type="button"
         onClick={() => inputRef.current?.click()}
         className={cn(
-          "group relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden border border-slate-200 bg-slate-100 transition hover:border-indigo-300",
-          shape === "circle" ? "rounded-full" : "rounded-xl"
+          "group relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 transition hover:border-indigo-300",
+          shape === "circle" ? "" : ""
         )}
       >
         {preview ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={preview} alt="" className="h-full w-full object-cover" />
+          <img src={preview} alt="" className="h-full w-full object-contain p-1" />
         ) : (
           <span className="text-lg font-semibold text-slate-400">{fallbackLabel}</span>
         )}
@@ -112,7 +112,7 @@ export function AvatarUpload({
             </button>
           )}
         </div>
-        <p className="mt-1.5 text-xs text-slate-400">PNG or JPG, up to 1.5MB.</p>
+        <p className="mt-1.5 text-xs text-slate-400">PNG, JPG or WebP, up to 1.5MB. The whole image is shown, nothing is cropped.</p>
         {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
       </div>
 
