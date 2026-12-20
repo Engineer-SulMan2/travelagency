@@ -97,10 +97,7 @@ export default function RegisterPage() {
             </Link>
           </p>
           <p className="mt-2 text-center text-sm text-slate-500">
-            Joining an existing agency?{" "}
-            <Link href="/register-agent" className="font-medium text-indigo-600 hover:text-indigo-700">
-              Sign up as a sub-agent
-            </Link>
+            Sub-agent? Your agency admin creates your account. Ask them for your email and password.
           </p>
         </div>
       </div>

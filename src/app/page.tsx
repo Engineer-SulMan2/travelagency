@@ -163,7 +163,6 @@ export default async function HomePage() {
           <span className="flex gap-5">
             <Link href="/login" className="hover:text-[#0B1120]">Sign in</Link>
             <Link href="/register" className="hover:text-[#0B1120]">Register agency</Link>
-            <Link href="/register-agent" className="hover:text-[#0B1120]">Sub-agent sign-up</Link>
           </span>
         </div>
       </footer>
