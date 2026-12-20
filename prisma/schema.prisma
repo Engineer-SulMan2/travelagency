@@ -147,6 +147,12 @@ model User {
   name     String
   email    String     @unique
   phone    String?    // needed for SMS OTP delivery (SendPK) — optional so existing users aren't broken
+  // Identity + location, filled in by the admin when creating a sub-agent.
+  // cnicNumber is stored encrypted (field-crypto); the CNIC photos are
+  // SubAgentDocument rows.
+  cnicNumber String?
+  city       String?
+  address    String?
   password String? // hashed with bcrypt; null if OAuth-only
   role     Role       @default(SUB_AGENT)
   status   UserStatus @default(ACTIVE)

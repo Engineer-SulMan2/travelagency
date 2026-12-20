@@ -10,6 +10,8 @@ import { logActivity } from "@/lib/activity-log";
 import { checkPassword } from "@/lib/reauth";
 import { Role, UserStatus } from "@prisma/client";
 import { hasAdminPermission } from "@/lib/permission-check";
+import { validateDataUrl } from "@/lib/upload-validation";
+import { encryptField } from "@/lib/field-crypto";
 
 // Role[] explicit type set ki hai taake TypeScript type mismatch fail na kare
 const ADMIN_ROLES: Role[] = [Role.SUPER_ADMIN, Role.AGENCY_ADMIN];
@@ -34,7 +36,20 @@ const createSubAgentSchema = z.object({
   markupPct: z.coerce.number().min(0).max(100),
   commissionPct: z.coerce.number().min(0).max(100),
   creditLimit: z.coerce.number().min(0).default(0),
+  phone: z.string().trim().max(20).optional(),
+  cnicNumber: z.string().trim().optional(),
+  city: z.string().trim().min(2, "Enter the city").max(80),
+  address: z.string().trim().min(5, "Enter the address / location").max(300),
 });
+
+// 13 digits, with or without dashes -> 12345-1234567-1
+function normaliseCnic(raw: string | undefined | null): string | null {
+  const digits = (raw ?? "").replace(/\D/g, "");
+  if (digits.length !== 13) return null;
+  return `${digits.slice(0, 5)}-${digits.slice(5, 12)}-${digits.slice(12)}`;
+}
+
+const MAX_CNIC_PHOTO_BYTES = 2.5 * 1024 * 1024;
 
 export type SubAgentFormState = { error?: string; success?: boolean };
 
@@ -51,13 +66,27 @@ export async function createSubAgent(
     markupPct: formData.get("markupPct"),
     commissionPct: formData.get("commissionPct"),
     creditLimit: formData.get("creditLimit") || 0,
+    phone: formData.get("phone") || undefined,
+    cnicNumber: formData.get("cnicNumber") || undefined,
+    city: formData.get("city"),
+    address: formData.get("address"),
   });
 
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
-  const { name, email, password, markupPct, commissionPct, creditLimit } = parsed.data;
+  const { name, email, password, markupPct, commissionPct, creditLimit, phone, city, address } = parsed.data;
+
+  const cnic = normaliseCnic(parsed.data.cnicNumber);
+  if (!cnic) return { error: "CNIC number must be 13 digits (e.g. 42101-1234567-1)" };
+
+  const front = formData.get("cnicFront");
+  const back = formData.get("cnicBack");
+  const frontCheck = validateDataUrl(front, MAX_CNIC_PHOTO_BYTES);
+  if (!frontCheck.ok) return { error: `CNIC front photo: ${frontCheck.error}` };
+  const backCheck = validateDataUrl(back, MAX_CNIC_PHOTO_BYTES);
+  if (!backCheck.ok) return { error: `CNIC back photo: ${backCheck.error}` };
 
   const passwordError = await validateNewPassword(password, { email, name });
   if (passwordError) return { error: passwordError };
@@ -70,7 +99,7 @@ export async function createSubAgent(
   const hashedPassword = await bcrypt.hash(password, 10);
 
   await prisma.$transaction(async (tx) => {
-    await tx.user.create({
+    const created = await tx.user.create({
       data: {
         name,
         email,
@@ -81,8 +110,29 @@ export async function createSubAgent(
         defaultMarkupPct: markupPct,
         commissionPct,
         creditLimit,
+        phone: phone || null,
+        cnicNumber: encryptField(cnic),
+        city,
+        address,
       },
     });
+
+    // CNIC photos are kept like any other sub-agent document (encrypted).
+    for (const [label, data, mime] of [
+      ["CNIC front", front as string, frontCheck.mime],
+      ["CNIC back", back as string, backCheck.mime],
+    ] as const) {
+      await tx.subAgentDocument.create({
+        data: {
+          userId: created.id,
+          agencyId: admin.agencyId,
+          uploadedById: admin.id,
+          name: label,
+          fileType: mime,
+          fileData: encryptField(data),
+        },
+      });
+    }
 
     await logActivity(tx, {
       actorId: admin.id,
@@ -94,6 +144,48 @@ export async function createSubAgent(
 
   revalidatePath("/admin/sub-agents");
   revalidatePath("/admin/activity");
+  return { success: true };
+}
+
+// -------------------- Update identity / location --------------------
+
+export async function updateSubAgentIdentity(input: {
+  userId: string;
+  phone: string;
+  cnicNumber: string;
+  city: string;
+  address: string;
+}): Promise<SubAgentFormState> {
+  const admin = await requireAgencyAdmin();
+
+  const target = await prisma.user.findUnique({ where: { id: String(input.userId ?? "") } });
+  if (!target || target.agencyId !== admin.agencyId || target.role !== Role.SUB_AGENT) {
+    return { error: "Sub-agent not found" };
+  }
+
+  const cnic = normaliseCnic(input.cnicNumber);
+  if (!cnic) return { error: "CNIC number must be 13 digits (e.g. 42101-1234567-1)" };
+  const city = String(input.city ?? "").trim();
+  const address = String(input.address ?? "").trim();
+  const phone = String(input.phone ?? "").trim();
+  if (city.length < 2 || city.length > 80) return { error: "Enter the city" };
+  if (address.length < 5 || address.length > 300) return { error: "Enter the address / location" };
+  if (phone.length > 20) return { error: "Phone number is too long" };
+
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: target.id },
+      data: { cnicNumber: encryptField(cnic), city, address, phone: phone || null },
+    });
+    await logActivity(tx, {
+      actorId: admin.id,
+      agencyId: admin.agencyId,
+      action: "SUB_AGENT_STATUS_CHANGED",
+      description: `${admin.name} updated identity and location details for ${target.name}`,
+    });
+  });
+
+  revalidatePath(`/admin/sub-agents/${target.id}`);
   return { success: true };
 }
 

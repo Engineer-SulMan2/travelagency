@@ -2,8 +2,9 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { UserPlus, X, Wand2, Eye, EyeOff, Copy, Check, KeyRound } from "lucide-react";
+import { UserPlus, X, Wand2, Eye, EyeOff, Copy, Check, KeyRound, IdCard, Camera } from "lucide-react";
 import { createSubAgent, type SubAgentFormState } from "@/lib/actions/sub-agents";
+import { compressImageToDataUrl } from "@/lib/image-compress";
 
 const initialState: SubAgentFormState = {};
 
@@ -28,13 +29,71 @@ function generatePassword(length = 12): string {
   return chars.join("");
 }
 
+function CnicPhoto({
+  name,
+  label,
+  value,
+  onChange,
+}: {
+  name: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function pick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setErr(null);
+    setBusy(true);
+    try {
+      onChange(await compressImageToDataUrl(file));
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "Could not read that photo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <label className="mb-1.5 block text-xs font-medium text-slate-500">{label}</label>
+      <input type="hidden" name={name} value={value} />
+      <label className="flex h-32 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 bg-slate-50 transition hover:border-indigo-400 hover:bg-indigo-50/40">
+        {value ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={value} alt={label} className="h-full w-full object-contain" />
+        ) : (
+          <span className="flex flex-col items-center gap-1.5 text-xs text-slate-500">
+            <Camera className="h-5 w-5" />
+            {busy ? "Preparing photo..." : "Tap to take or choose a photo"}
+          </span>
+        )}
+        <input type="file" accept="image/*" className="sr-only" onChange={pick} />
+      </label>
+      {value && (
+        <button type="button" onClick={() => onChange("")} className="mt-1 text-xs font-medium text-slate-500 hover:text-red-600">
+          Remove and choose again
+        </button>
+      )}
+      {err && <p className="mt-1 text-xs text-red-600">{err}</p>}
+    </div>
+  );
+}
+
 type Created = { name: string; email: string; password: string };
 
 export function AddSubAgentForm({ defaultMarkupPct }: { defaultMarkupPct: number }) {
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(true);
+  const [localError, setLocalError] = useState<string | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
+  const [cnicFront, setCnicFront] = useState("");
+  const [cnicBack, setCnicBack] = useState("");
   const pendingRef = useRef<Created | null>(null);
   const [copied, setCopied] = useState(false);
   const [state, formAction, isPending] = useActionState(createSubAgent, initialState);
@@ -47,6 +106,8 @@ export function AddSubAgentForm({ defaultMarkupPct }: { defaultMarkupPct: number
       pendingRef.current = null;
       setOpen(false);
       setPassword("");
+      setCnicFront("");
+      setCnicBack("");
       router.refresh();
     }
   }, [state, router]);
@@ -56,6 +117,11 @@ export function AddSubAgentForm({ defaultMarkupPct }: { defaultMarkupPct: number
   const labelClass = "mb-1.5 block text-xs font-medium text-slate-500";
 
   function submit(fd: FormData) {
+    if (!cnicFront || !cnicBack) {
+      setLocalError("Please add both the front and back photo of the CNIC.");
+      return;
+    }
+    setLocalError(null);
     pendingRef.current = {
       name: String(fd.get("name") ?? ""),
       email: String(fd.get("email") ?? ""),
@@ -207,6 +273,44 @@ export function AddSubAgentForm({ defaultMarkupPct }: { defaultMarkupPct: number
               </p>
             </div>
 
+            <div className="sm:col-span-2">
+              <div className="mb-3 mt-1 flex items-center gap-2 border-t border-slate-100 pt-4">
+                <IdCard className="h-4 w-4 text-indigo-600" />
+                <p className="text-sm font-semibold text-slate-900">Identity and location</p>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>CNIC number</label>
+                  <input
+                    name="cnicNumber"
+                    required
+                    inputMode="numeric"
+                    pattern="[0-9\-]{13,15}"
+                    maxLength={15}
+                    className={fieldClass}
+                    placeholder="42101-1234567-1"
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Phone (optional)</label>
+                  <input name="phone" type="tel" className={fieldClass} placeholder="03xx xxxxxxx" />
+                </div>
+                <CnicPhoto name="cnicFront" label="CNIC photo, front" value={cnicFront} onChange={setCnicFront} />
+                <CnicPhoto name="cnicBack" label="CNIC photo, back" value={cnicBack} onChange={setCnicBack} />
+                <div>
+                  <label className={labelClass}>City</label>
+                  <input name="city" required className={fieldClass} placeholder="Karachi" />
+                </div>
+                <div>
+                  <label className={labelClass}>Address / location</label>
+                  <input name="address" required className={fieldClass} placeholder="Shop 12, Saddar, near Empress Market" />
+                </div>
+              </div>
+              <p className="mt-2 text-xs text-slate-500">
+                The CNIC number and photos are stored encrypted and only your agency admins can see them.
+              </p>
+            </div>
+
             <div className="grid grid-cols-3 gap-3 sm:col-span-2">
               <div>
                 <label className={labelClass}>Markup %</label>
@@ -240,7 +344,7 @@ export function AddSubAgentForm({ defaultMarkupPct }: { defaultMarkupPct: number
               </div>
             </div>
 
-            {state.error && <p className="text-sm text-red-600 sm:col-span-2">{state.error}</p>}
+            {(localError || state.error) && <p className="text-sm text-red-600 sm:col-span-2">{localError ?? state.error}</p>}
 
             <div className="sm:col-span-2">
               <button

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getUnifiedBookings } from "@/lib/bookings-query";
 import { DailyBookingsChart } from "@/components/reports/daily-bookings-chart";
 import { DocumentsSection } from "@/components/sub-agents/documents-section";
+import { IdentityCard } from "@/components/sub-agents/identity-card";
 import { formatCurrency } from "@/lib/currency";
 import { ArrowLeft, Briefcase, TrendingUp, Award, Wallet, Percent } from "lucide-react";
 
@@ -133,6 +134,15 @@ export default async function SubAgentPerformancePage({ params }: { params: Prom
             ))}
           </div>
         )}
+      </div>
+      <div className="mt-5">
+        <IdentityCard
+          userId={agent.id}
+          cnicNumber={decryptField(agent.cnicNumber ?? "")}
+          phone={agent.phone ?? ""}
+          city={agent.city ?? ""}
+          address={agent.address ?? ""}
+        />
       </div>
       <div className="mt-5">
         <DocumentsSection
