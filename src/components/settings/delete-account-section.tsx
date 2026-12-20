@@ -23,12 +23,12 @@ export function DeleteAccountSection() {
   }
 
   return (
-    <div className="rounded-2xl border border-red-200 bg-red-50/50 p-6">
+    <div className="rounded-2xl border border-red-200 bg-white p-6 md:p-7">
       <div className="mb-3 flex items-center gap-2.5">
         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-red-100">
           <AlertTriangle className="h-4 w-4 text-red-600" />
         </span>
-        <p className="text-sm font-semibold text-red-900">Danger zone</p>
+        <p className="text-sm font-semibold text-red-900">Delete account</p>
       </div>
       <p className="mb-4 text-xs text-red-700">
         Permanently delete your account. This cannot be undone — you&apos;ll need to sign up again to use the

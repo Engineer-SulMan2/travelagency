@@ -12,7 +12,7 @@ import {
 import { AvatarUpload } from "@/components/settings/avatar-upload";
 import { EditProfileForm } from "@/components/settings/edit-profile-form";
 import { AgencyInfoForm } from "@/components/settings/agency-info-form";
-import { SettingsTabs } from "@/components/settings/settings-tabs";
+import { SettingsShell, SettingsCard } from "@/components/settings/settings-shell";
 import { NotificationPreferences } from "@/components/settings/notification-preferences";
 
 export default async function AdminSettingsPage() {
@@ -26,38 +26,39 @@ export default async function AdminSettingsPage() {
     ? await prisma.agency.findUnique({ where: { id: user.agencyId } })
     : null;
 
-  const tabs = agency
+  const sections = agency
     ? [
-        { id: "profile", label: "Profile" },
-        { id: "branding", label: "Branding" },
-        { id: "business", label: "Business & Policies" },
+        { id: "profile", label: "Profile", group: "Account" },
+        { id: "notifications", label: "Notifications", group: "Account" },
+        { id: "branding", label: "Branding", group: "Agency" },
+        { id: "business", label: "Business & policies", group: "Agency" },
       ]
-    : [{ id: "profile", label: "Profile" }];
+    : [
+        { id: "profile", label: "Profile", group: "Account" },
+        { id: "notifications", label: "Notifications", group: "Account" },
+      ];
 
   const panels: Record<string, React.ReactNode> = {
     profile: (
-      <div className="space-y-4">
+      <div className="space-y-5">
         <EditProfileForm name={user.name} email={user.email} />
-        <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
-          <p className="mb-4 text-sm font-semibold text-slate-900">Profile picture</p>
+        <SettingsCard title="Profile picture" description="Shown next to your name across the portal.">
           <AvatarUpload
             currentUrl={user.image}
             action={updateProfilePicture}
             onRemove={removeProfilePicture}
             fallbackLabel={user.name.charAt(0).toUpperCase()}
           />
-        </div>
-        <NotificationPreferences />
+        </SettingsCard>
       </div>
     ),
+    notifications: <NotificationPreferences />,
   };
 
   if (agency) {
     panels.branding = (
-      <div className="space-y-4">
-        <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
-          <p className="mb-4 text-sm font-semibold text-slate-900">Agency logo</p>
-          <p className="mb-4 -mt-2 text-xs text-slate-400">Shown at the top of the sidebar for everyone in your agency.</p>
+      <div className="space-y-5">
+        <SettingsCard title="Agency logo" description="Shown at the top of the sidebar for everyone in your agency.">
           <AvatarUpload
             currentUrl={agency.logoUrl}
             action={updateAgencyLogo}
@@ -65,11 +66,8 @@ export default async function AdminSettingsPage() {
             shape="square"
             fallbackLabel={agency.name.charAt(0).toUpperCase()}
           />
-        </div>
-
-        <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
-          <p className="mb-4 text-sm font-semibold text-slate-900">Invoice stamp / signature</p>
-          <p className="mb-4 -mt-2 text-xs text-slate-400">Shown on printed invoices, next to the total.</p>
+        </SettingsCard>
+        <SettingsCard title="Invoice stamp / signature" description="Shown on printed invoices, next to the total.">
           <AvatarUpload
             currentUrl={agency.stampUrl}
             action={updateAgencyStamp}
@@ -77,7 +75,7 @@ export default async function AdminSettingsPage() {
             shape="square"
             fallbackLabel="—"
           />
-        </div>
+        </SettingsCard>
       </div>
     );
 
@@ -97,11 +95,12 @@ export default async function AdminSettingsPage() {
   }
 
   return (
-    <div>
-      <h1 className="mb-1 text-2xl font-semibold tracking-tight text-slate-900">Settings</h1>
-      <p className="mb-6 text-sm text-slate-500">Manage your profile, agency branding, and business rules.</p>
-
-      <SettingsTabs tabs={tabs} panels={panels} />
-    </div>
+    <SettingsShell
+      subtitle="Manage your profile, agency branding and business rules."
+      userName={user.name}
+      roleLabel={user.role === "SUPER_ADMIN" ? "Super Admin" : "Agency Admin"}
+      sections={sections}
+      panels={panels}
+    />
   );
 }

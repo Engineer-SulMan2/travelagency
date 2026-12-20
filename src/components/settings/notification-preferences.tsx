@@ -35,7 +35,7 @@ export function NotificationPreferences() {
   }
 
   return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
+    <div className="rounded-2xl border border-slate-200 bg-white p-6 md:p-7">
       <p className="text-sm font-semibold text-slate-900">Notifications</p>
       <p className="mb-4 text-xs text-slate-500">
         Choose which alerts appear in your bell. Security alerts are always on.

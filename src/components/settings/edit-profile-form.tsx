@@ -33,7 +33,7 @@ export function EditProfileForm({ name, email }: { name: string; email: string }
   const labelClass = "mb-1.5 block text-xs font-medium text-slate-500";
 
   return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
+    <div className="rounded-2xl border border-slate-200 bg-white p-6 md:p-7">
       <div className="mb-4 flex items-center gap-2.5">
         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50">
           <UserRound className="h-4 w-4 text-indigo-600" />

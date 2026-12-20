@@ -7,6 +7,7 @@ import { AvatarUpload } from "@/components/settings/avatar-upload";
 import { EditProfileForm } from "@/components/settings/edit-profile-form";
 import { MyDocumentsSection } from "@/components/settings/my-documents-section";
 import { DeleteAccountSection } from "@/components/settings/delete-account-section";
+import { SettingsShell, SettingsCard } from "@/components/settings/settings-shell";
 import { NotificationPreferences } from "@/components/settings/notification-preferences";
 
 export default async function AgentSettingsPage() {
@@ -19,37 +20,48 @@ export default async function AgentSettingsPage() {
   ]);
   if (!user) redirect("/login");
 
-  return (
-    <div>
-      <h1 className="mb-1 text-2xl font-semibold tracking-tight text-slate-900">Settings</h1>
-      <p className="mb-6 text-sm text-slate-500">Manage your profile.</p>
+  const sections = [
+    { id: "profile", label: "Profile", group: "Your account" },
+    { id: "documents", label: "My documents", group: "Your account" },
+    { id: "notifications", label: "Notifications", group: "Your account" },
+    { id: "danger", label: "Delete account", group: "Your account" },
+  ];
 
-      <div className="space-y-4">
+  const panels: Record<string, React.ReactNode> = {
+    profile: (
+      <div className="space-y-5">
         <EditProfileForm name={user.name} email={user.email} />
-
-        <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
-          <p className="mb-4 text-sm font-semibold text-slate-900">Profile picture</p>
+        <SettingsCard title="Profile picture" description="Shown next to your name on bookings.">
           <AvatarUpload
             currentUrl={user.image}
             action={updateProfilePicture}
             fallbackLabel={user.name.charAt(0).toUpperCase()}
           />
-        </div>
-
-        <MyDocumentsSection
-          documents={documents.map((d) => ({
-            id: d.id,
-            name: d.name,
-            fileType: d.fileType,
-            fileData: decryptField(d.fileData),
-            createdAt: d.createdAt.toISOString(),
-          }))}
-        />
-
-        <NotificationPreferences />
-
-        <DeleteAccountSection />
+        </SettingsCard>
       </div>
-    </div>
+    ),
+    documents: (
+      <MyDocumentsSection
+        documents={documents.map((d) => ({
+          id: d.id,
+          name: d.name,
+          fileType: d.fileType,
+          fileData: decryptField(d.fileData),
+          createdAt: d.createdAt.toISOString(),
+        }))}
+      />
+    ),
+    notifications: <NotificationPreferences />,
+    danger: <DeleteAccountSection />,
+  };
+
+  return (
+    <SettingsShell
+      subtitle="Manage your profile."
+      userName={user.name}
+      roleLabel="Sub-agent"
+      sections={sections}
+      panels={panels}
+    />
   );
 }

@@ -90,7 +90,7 @@ export function AgencyInfoForm({
   return (
     <form action={formAction} className="space-y-4">
       {/* Business information */}
-      <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 md:p-7">
         <CardHeader icon={Clock} title="Business information" />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -113,7 +113,7 @@ export function AgencyInfoForm({
       </div>
 
       {/* Terms & conditions */}
-      <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 md:p-7">
         <div className="mb-4 flex items-center justify-between">
           <CardHeader icon={FileText} title="Terms & conditions" />
           <button
@@ -140,7 +140,7 @@ export function AgencyInfoForm({
       </div>
 
       {/* Display currency */}
-      <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 md:p-7">
         <CardHeader icon={Coins} title="Display currency" tone="emerald" />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
           <select
@@ -169,7 +169,7 @@ export function AgencyInfoForm({
       </div>
 
       {/* Cancellation policies */}
-      <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 md:p-7">
         <button
           type="button"
           onClick={() => setPoliciesOpen((v) => !v)}
@@ -235,7 +235,7 @@ export function AgencyInfoForm({
       </div>
 
       {/* Booking approval threshold */}
-      <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 md:p-7">
         <CardHeader icon={ShieldCheck} title="Booking approval threshold" />
         <input
           name="approvalThreshold"
@@ -252,7 +252,7 @@ export function AgencyInfoForm({
       </div>
 
       {/* Save bar */}
-      <div className="flex items-center gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+      <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
         <button
           type="submit"
           disabled={pending}
