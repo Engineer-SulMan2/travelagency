@@ -2,12 +2,19 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FileText, Upload, Trash2, Download } from "lucide-react";
+import { FileText, Upload, Trash2, Download, Eye, X } from "lucide-react";
 import { uploadSubAgentDocument, deleteSubAgentDocument } from "@/lib/actions/documents";
 
 const MAX_FILE_SIZE = 3_000_000; // ~3MB
 
 type DocRow = { id: string; name: string; fileType: string; fileData: string; createdAt: string };
+
+const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
+
+function downloadName(doc: DocRow) {
+  const ext = EXT[doc.fileType];
+  return ext && !/\.[a-z0-9]{2,4}$/i.test(doc.name) ? `${doc.name}.${ext}` : doc.name;
+}
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-PK", { day: "2-digit", month: "short", year: "numeric" });
@@ -19,6 +26,7 @@ export function DocumentsSection({ userId, documents }: { userId: string; docume
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<DocRow | null>(null);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -87,11 +95,20 @@ export function DocumentsSection({ userId, documents }: { userId: string; docume
                 <p className="text-xs text-slate-400">{formatDate(doc.createdAt)}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                
+                {doc.fileType.startsWith("image/") && (
+                  <button
+                    type="button"
+                    onClick={() => setViewing(doc)}
+                    className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100"
+                  >
+                    <Eye className="h-3.5 w-3.5" /> View
+                  </button>
+                )}
+                <a
                   href={doc.fileData}
-                  download={doc.name}
+                  download={downloadName(doc)}
                   className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100"
-                 <a>
+                >
                   <Download className="h-3.5 w-3.5" /> Download
                 </a>
                 <button
@@ -104,6 +121,27 @@ export function DocumentsSection({ userId, documents }: { userId: string; docume
               </div>
             </div>
           ))}
+        </div>
+      )}
+      {viewing && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4"
+          onClick={() => setViewing(null)}
+          role="dialog"
+          aria-label={viewing.name}
+        >
+          <div className="relative max-h-full max-w-3xl" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setViewing(null)}
+              aria-label="Close"
+              className="absolute -right-2 -top-2 rounded-full bg-white p-1.5 text-slate-700 shadow"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={viewing.fileData} alt={viewing.name} className="max-h-[85vh] rounded-xl bg-white object-contain" />
+          </div>
         </div>
       )}
     </div>
