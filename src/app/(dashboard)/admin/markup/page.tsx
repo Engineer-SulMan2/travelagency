@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { NOT_REMOVED } from "@/lib/removed-account";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatCurrency } from "@/lib/currency";
@@ -21,7 +22,7 @@ export default async function MarkupPage() {
   const formatMoney = (n: number) => formatCurrency(n, currency);
 
   const subAgents = await prisma.user.findMany({
-    where: { agencyId: admin.agencyId, role: "SUB_AGENT" },
+    where: { agencyId: admin.agencyId, role: "SUB_AGENT", ...NOT_REMOVED },
     include: {
       _count: { select: { bookings: true } },
       commissionEntries: { select: { markupAmount: true, commissionAmount: true, agencyShare: true } },

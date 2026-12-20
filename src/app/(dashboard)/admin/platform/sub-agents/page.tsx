@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { NOT_REMOVED } from "@/lib/removed-account";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PlatformSubAgentsTable } from "@/components/platform/platform-sub-agents-table";
@@ -10,7 +11,7 @@ export default async function PlatformSubAgentsPage() {
   if (session.user.role !== "SUPER_ADMIN") redirect("/admin");
 
   const subAgents = await prisma.user.findMany({
-    where: { role: "SUB_AGENT", status: { not: "PENDING" } },
+    where: { role: "SUB_AGENT", status: { not: "PENDING" }, ...NOT_REMOVED },
     orderBy: { createdAt: "desc" },
     include: { agency: { select: { name: true } } },
   });

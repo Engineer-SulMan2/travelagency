@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Save, Ban, CheckCircle, BarChart2, Trash2, ShieldOff, Lock, Unlock } from "lucide-react";
 import { usePasswordConfirm } from "@/components/security/password-confirm-modal";
-import { updateSubAgentSettings, toggleSubAgentStatus, deleteSubAgent, toggleWalletLock } from "@/lib/actions/sub-agents";
+import { updateSubAgentSettings, toggleSubAgentStatus, deleteSubAgent, removeSubAgentAccount, toggleWalletLock } from "@/lib/actions/sub-agents";
 import { forceSignOutUser } from "@/lib/actions/security";
 import type { SubAgentRow } from "@/types/sub-agent";
 import { cn } from "@/lib/utils";
@@ -44,17 +44,35 @@ export function SubAgentRowItem({ agent, currency = "PKR" }: { agent: SubAgentRo
   const [error, setError] = useState<string | null>(null);
 
   async function handleDelete() {
-    if (
-      !confirm(
-        `Permanently delete ${agent.name}? This cannot be undone. If they have any bookings, customers or inquiries, this will fail — suspend them instead.`
-      )
-    )
-      return;
-    const pw = await askPassword(`Permanently delete ${agent.name}`);
+    if (!confirm(`Delete ${agent.name}'s account? This cannot be undone.`)) return;
+    const pw = await askPassword(`Delete ${agent.name}`);
     if (!pw) return;
     setDeleting(true);
     setError(null);
     const res = await deleteSubAgent(agent.id, pw);
+
+    if (res.canRemove) {
+      // Has booking history, so it can't be erased. Offer to switch the
+      // account off and wipe personal details instead (history is kept).
+      const go = confirm(
+        `${agent.name} has bookings or other records, so the account can't be erased completely.\n\n` +
+          `Remove the account instead? They will not be able to sign in, their CNIC, phone and address are wiped, ` +
+          `and the email becomes free to reuse. Their past bookings stay in your records.`
+      );
+      if (go) {
+        const removed = await removeSubAgentAccount(agent.id, pw);
+        setDeleting(false);
+        if (removed.error) {
+          setError(removed.error);
+          return;
+        }
+        router.refresh();
+        return;
+      }
+      setDeleting(false);
+      return;
+    }
+
     setDeleting(false);
     if (res.error) {
       setError(res.error);

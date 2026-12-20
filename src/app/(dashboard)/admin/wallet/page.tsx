@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { NOT_REMOVED } from "@/lib/removed-account";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatCurrency } from "@/lib/currency";
@@ -20,7 +21,7 @@ export default async function AdminWalletPage() {
       take: 50,
     }),
     prisma.user.findMany({
-      where: { agencyId: user.agencyId, role: "SUB_AGENT" },
+      where: { agencyId: user.agencyId, role: "SUB_AGENT", ...NOT_REMOVED },
       select: { id: true, name: true, walletBalance: true },
       orderBy: { name: "asc" },
     }),

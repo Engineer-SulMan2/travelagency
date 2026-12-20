@@ -212,6 +212,26 @@ export async function requestLoginOtp(
   const { sent } = await sendLoginOtpEmail(user.email, code);
   if (sent) return { success: true, method: "email" };
 
+  // Email isn't reaching the user (provider not set up, or an outage).
+  // Sub-agent accounts are created by their admin, who hands over the
+  // password, so they may sign in with the password alone instead of being
+  // locked out. Admin accounts never get this: they always need the 2nd step.
+  // Set SUBAGENT_EMAIL_OTP_FALLBACK=false to turn this off once email works.
+  if (user.role === "SUB_AGENT" && process.env.SUBAGENT_EMAIL_OTP_FALLBACK !== "false") {
+    await issueLoginTicket(user.id);
+    await prisma.notification.create({
+      data: {
+        userId: user.id,
+        type: "SYSTEM",
+        title: "Signed in without an email code",
+        message:
+          "We could not send you a verification email, so you were signed in with your password only. Turn on the authenticator app in Security for stronger protection.",
+        link: "/agent/security",
+      },
+    });
+    return { success: true, skipOtp: true };
+  }
+
   if (process.env.ALLOW_ONSCREEN_OTP === "true") {
     return { success: true, otpCode: code, method: "email" };
   }

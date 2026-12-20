@@ -12,6 +12,7 @@ import { Role, UserStatus } from "@prisma/client";
 import { hasAdminPermission } from "@/lib/permission-check";
 import { validateDataUrl } from "@/lib/upload-validation";
 import { encryptField } from "@/lib/field-crypto";
+import { REMOVED_EMAIL_DOMAIN } from "@/lib/removed-account";
 
 // Role[] explicit type set ki hai taake TypeScript type mismatch fail na kare
 const ADMIN_ROLES: Role[] = [Role.SUPER_ADMIN, Role.AGENCY_ADMIN];
@@ -51,7 +52,7 @@ function normaliseCnic(raw: string | undefined | null): string | null {
 
 const MAX_CNIC_PHOTO_BYTES = 2.5 * 1024 * 1024;
 
-export type SubAgentFormState = { error?: string; success?: boolean };
+export type SubAgentFormState = { error?: string; success?: boolean; canRemove?: boolean };
 
 export async function createSubAgent(
   _prevState: SubAgentFormState,
@@ -396,11 +397,75 @@ export async function deleteSubAgent(userId: string, confirmPassword?: string): 
   } catch (err) {
     if (err instanceof Error && "code" in err && (err as { code?: string }).code === "P2003") {
       return {
-        error: "Can't delete — this sub-agent has existing bookings, customers, or inquiries. Suspend them instead.",
+        error: "This sub-agent has bookings, customers or other records, so the account can't be erased completely.",
+        canRemove: true,
       };
     }
     throw err;
   }
+
+  revalidatePath("/admin/sub-agents");
+  revalidatePath("/admin/activity");
+  return { success: true };
+}
+
+// Used when a full delete is blocked by booking history. The account stops
+// working and its personal details are wiped, but the bookings and money
+// records stay (the books must still add up). The email is freed up so it
+// can be used for a new account.
+export async function removeSubAgentAccount(userId: string, confirmPassword?: string): Promise<SubAgentFormState> {
+  const admin = await requireAgencyAdmin();
+
+  const pwError = await checkPassword(admin.id, confirmPassword);
+  if (pwError) return { error: pwError };
+
+  const target = await prisma.user.findUnique({ where: { id: userId } });
+  if (
+    !target ||
+    target.role !== Role.SUB_AGENT ||
+    (admin.role !== Role.SUPER_ADMIN && target.agencyId !== admin.agencyId)
+  ) {
+    return { error: "Sub-agent not found" };
+  }
+  if (target.email.endsWith(`@${REMOVED_EMAIL_DOMAIN}`)) return { error: "This account is already removed." };
+  if (Number(target.walletBalance) !== 0) {
+    return {
+      error: `Wallet balance is not zero (${Number(target.walletBalance)}). Settle or adjust it to 0 first, then remove the account.`,
+    };
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.activeSession.deleteMany({ where: { userId: target.id } });
+    await tx.trustedDevice.deleteMany({ where: { userId: target.id } });
+    await tx.otpCode.deleteMany({ where: { userId: target.id } });
+    await tx.backupCode.deleteMany({ where: { userId: target.id } });
+    await tx.subAgentDocument.deleteMany({ where: { userId: target.id } });
+
+    await tx.user.update({
+      where: { id: target.id },
+      data: {
+        status: UserStatus.SUSPENDED,
+        email: `removed-${target.id}@${REMOVED_EMAIL_DOMAIN}`,
+        password: null,
+        phone: null,
+        cnicNumber: null,
+        city: null,
+        address: null,
+        image: null,
+        totpEnabled: false,
+        totpSecret: null,
+        creditLimit: 0,
+        walletLocked: true,
+      },
+    });
+
+    await logActivity(tx, {
+      actorId: admin.id,
+      agencyId: admin.agencyId,
+      action: "SUB_AGENT_STATUS_CHANGED",
+      description: `${admin.name} removed sub-agent ${target.name} (${target.email}); booking history kept`,
+    });
+  });
 
   revalidatePath("/admin/sub-agents");
   revalidatePath("/admin/activity");

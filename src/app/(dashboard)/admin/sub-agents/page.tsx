@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { NOT_REMOVED } from "@/lib/removed-account";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Role, UserStatus } from "@prisma/client";
@@ -18,7 +19,7 @@ export default async function SubAgentsPage() {
 
   const [subAgents, pendingUsers, pendingAdmins, agency] = await Promise.all([
     prisma.user.findMany({
-      where: { agencyId: admin.agencyId, role: "SUB_AGENT", status: { not: "PENDING" } },
+      where: { agencyId: admin.agencyId, role: "SUB_AGENT", status: { not: "PENDING" }, ...NOT_REMOVED },
       orderBy: { createdAt: "desc" },
       include: {
         _count: { select: { bookings: true } },
