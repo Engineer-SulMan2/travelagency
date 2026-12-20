@@ -43,9 +43,7 @@ export function InvoiceDocument({ data }: { data: InvoiceData }) {
             </div>
             <div>
               <p className="text-lg font-semibold leading-tight text-slate-900">{data.agencyName}</p>
-              <p className="text-xs text-slate-400">
-                GMT Portal{data.taxId ? ` · Tax ID: ${data.taxId}` : ""}
-              </p>
+              {data.taxId && <p className="text-xs text-slate-400">Tax ID: {data.taxId}</p>}
             </div>
           </div>
           <div className="flex items-start gap-3">
