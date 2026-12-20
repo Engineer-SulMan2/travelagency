@@ -72,7 +72,7 @@ export default async function AccountsPage({
         ))}
       </div>
 
-      <LedgerExport ledger={ledger} month={month} agencyName={agency?.name ?? "Travel Agency"} />
+      <LedgerExport ledger={ledger} month={month} agencyName={agency?.name ?? "GMT Portal"} />
 
       <p className="mt-4 text-xs text-slate-400">
         {ledger.bookings.length} bookings, {ledger.wallet.length} wallet entries and {ledger.refunds.length} refunds in this month.

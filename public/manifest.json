@@ -1,7 +1,7 @@
 {
-  "name": "Travel Agency",
+  "name": "GMT Portal",
   "short_name": "TravelSaaS",
-  "description": "Manage flights, hotels, packages, and visa bookings for your travel agency.",
+  "description": "Manage flights, hotels, packages, and visa bookings for your agency.",
   "start_url": "/login",
   "display": "standalone",
   "background_color": "#f8fafc",

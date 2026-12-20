@@ -5,7 +5,7 @@ const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KE
 // Resend's shared onboarding@resend.dev sender only delivers to the Resend
 // account owner's own address. For real users, verify your domain in the
 // Resend dashboard and set RESEND_FROM_EMAIL (e.g. "GMT Portal <no-reply@thegmtportal.com>").
-const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || "Travel Agency <onboarding@resend.dev>";
+const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || "GMT Portal <onboarding@resend.dev>";
 
 async function send(to: string, subject: string, html: string): Promise<{ sent: boolean }> {
   if (!resend) {

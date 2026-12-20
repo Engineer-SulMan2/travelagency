@@ -299,7 +299,7 @@ export async function sendPortalOnWhatsApp(
 
   const sent = await sendWhatsAppTemplate(to, TEMPLATES.confirm(), [
     ref ?? "your booking",
-    agency?.name ?? "Travel Agency",
+    agency?.name ?? "GMT Portal",
     url,
   ]);
   if (!sent.ok) return { error: sent.error };

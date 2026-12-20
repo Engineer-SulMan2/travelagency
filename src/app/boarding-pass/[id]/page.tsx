@@ -84,7 +84,7 @@ export default async function BoardingPassPage({ params }: { params: Promise<{ i
                   key={`${legIndex}-${p.id}`}
                   data={{
                     bookingRef: booking.bookingRef,
-                    agencyName: booking.user.agency?.name ?? "Travel Agency",
+                    agencyName: booking.user.agency?.name ?? "GMT Portal",
                     airline: leg.airline,
                     flightNumber: leg.flightNumber,
                     origin: leg.origin,

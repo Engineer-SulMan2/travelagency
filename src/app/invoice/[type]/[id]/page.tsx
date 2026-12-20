@@ -47,7 +47,7 @@ export default async function InvoicePage({
     }
     const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
     return {
-      name: agency?.name ?? "Travel Agency",
+      name: agency?.name ?? "GMT Portal",
       currency: agency?.currency ?? "PKR",
       stampUrl: agency?.stampUrl ?? null,
       taxId: agency?.taxId ?? null,

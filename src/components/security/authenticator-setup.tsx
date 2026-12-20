@@ -94,7 +94,7 @@ export function AuthenticatorSetup() {
   function downloadCodes() {
     if (!newCodes) return;
     const text =
-      "Travel Agency - 2FA backup codes\n" +
+      "GMT Portal - 2FA backup codes\n" +
       "Each code works once. Keep this file somewhere safe and private.\n\n" +
       newCodes.join("\n") +
       "\n";
