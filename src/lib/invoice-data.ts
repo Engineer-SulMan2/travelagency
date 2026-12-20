@@ -39,7 +39,7 @@ async function agencyInfo(agencyId: string | null) {
 
 // Shared by the single-invoice page and the bulk-export page — one place
 // for the per-type fetch + authorization + InvoiceData shaping logic.
-export async function getInvoiceData(
+async function buildInvoiceData(
   type: string,
   id: string,
   currentUser: { id: string; role: Role; agencyId: string | null }
@@ -202,4 +202,15 @@ export async function getInvoiceData(
   }
 
   return null;
+}
+// The invoice header shows the name of the profile that is signed in
+// (falls back to the agency name if the caller did not pass a name).
+export async function getInvoiceData(
+  type: string,
+  id: string,
+  currentUser: { id: string; role: Role; agencyId: string | null; name?: string | null }
+): Promise<InvoiceData | null> {
+  const data = await buildInvoiceData(type, id, currentUser);
+  if (data && currentUser.name) data.agencyName = currentUser.name;
+  return data;
 }

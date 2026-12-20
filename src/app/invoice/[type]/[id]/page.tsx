@@ -197,6 +197,9 @@ export default async function InvoicePage({
     return notFound();
   }
 
+  // Header shows the signed-in profile's name.
+  data.agencyName = currentUser.name;
+
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-10">
       <div className="mx-auto mb-4 flex max-w-2xl justify-end">
