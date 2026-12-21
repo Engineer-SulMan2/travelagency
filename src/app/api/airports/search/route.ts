@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import { rateLimit } from "@/lib/rate-limit";
 
 const DUFFEL_BASE = "https://api.duffel.com";
 
@@ -6,6 +8,16 @@ const DUFFEL_BASE = "https://api.duffel.com";
 // keeps DUFFEL_API_KEY off the client. Returns only airports (not city
 // groupings) since search legs need a specific IATA airport/city code.
 export async function GET(req: NextRequest) {
+  // Only signed-in users may use this: it spends our Duffel quota.
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const limited = await rateLimit(`airports:${session.user.id}`, 120, 60);
+  if (!limited.ok) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
+
   const query = req.nextUrl.searchParams.get("q")?.trim();
   if (!query || query.length < 2) {
     return NextResponse.json({ results: [] });

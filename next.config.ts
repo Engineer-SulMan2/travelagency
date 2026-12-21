@@ -31,11 +31,15 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
 ];
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // The image optimizer is not used by the app. Keep it from fetching remote
+  // images or serving SVG (both have had serious bugs in the past).
+  images: { dangerouslyAllowSVG: false, remotePatterns: [] },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

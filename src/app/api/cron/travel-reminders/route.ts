@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isCronAuthorized } from "@/lib/cron-auth";
 import { prisma } from "@/lib/prisma";
 import {
   isWhatsAppConfigured,
@@ -12,8 +13,7 @@ export const dynamic = "force-dynamic";
 // about 3 days whose customer number we have, and sends one reminder each.
 // Vercel calls this with "Authorization: Bearer <CRON_SECRET>".
 export async function GET(req: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
+  if (!isCronAuthorized(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   if (!isWhatsAppConfigured()) {
